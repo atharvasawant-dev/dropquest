@@ -117,3 +117,33 @@ footer a{color:var(--cream);font:inherit;text-decoration:underline;text-underlin
 @media (prefers-reduced-motion: reduce){
   .side.quest-sheet{transition:none}
 }
+
+/* Quest Perks: phone-friendly partner and coupon screens. */
+.perk-fields,.partner-admin,.shop-redeem,.shop-report{display:grid;gap:9px;margin:18px 0;padding:13px;background:#fff9e6;border:2px solid #111}
+.perk-fieldset{display:grid;gap:8px;min-width:0;margin:8px 0;padding:10px;border:2px solid #111}
+.perk-fieldset legend,.perk-fields h3,.partner-admin h3,.shop-redeem h3,.shop-report h3{font:700 10px Silkscreen}
+.perk-note,.perk-success{padding:11px;background:#e8f4ff;border:2px solid #111}
+.perk-success{background:#dff3df}
+.perk-card,.coupon-card{display:grid;gap:8px;margin:10px 0;padding:12px;background:#fff9e6;border:2px solid #111;overflow-wrap:anywhere}
+.perk-card>b,.coupon-card>b{font:700 11px Silkscreen}
+.perk-card small,.coupon-card small,.perk-card p,.coupon-card p,.coupon-card span{font:500 12px/1.5 Inter}
+.perk-card form{display:grid;gap:8px}
+.coupon-card>b{font:700 22px/1.35 Inter;letter-spacing:2px;text-align:center;padding:14px;background:#ffdc8a;border:2px dashed #111}
+.coupon-card>em{font:700 9px Silkscreen;font-style:normal;justify-self:start;padding:5px 8px;background:#d7edda;border:1px solid #111}
+.quest-perks{display:grid;gap:8px;margin:14px 0;padding:10px;background:#e8f4ff;border:2px solid #111}
+.quest-perks h3{margin:2px 0}
+.quest-perks article{display:grid;gap:5px;padding:9px;background:#fff9e6;border:1px solid #111}
+.quest-perks b{font:700 8px Silkscreen}
+.quest-perks strong{font:700 15px Inter}
+.quest-perks span,.quest-perks small,.quest-perks address{font:500 11px/1.4 Inter;font-style:normal}
+.redeem-code{font:700 22px Inter!important;letter-spacing:2px;text-align:center;min-height:62px}
+.print-poster{display:grid;justify-items:center;gap:10px;padding:24px;text-align:center;background:#fff3cc;color:#111;border:5px solid #111;box-shadow:6px 6px #111}
+.print-poster h2{margin:0;font:700 22px Silkscreen}
+.print-poster h3{font:700 15px Silkscreen;line-height:1.5;overflow-wrap:anywhere}
+.poster-qr{width:220px;height:220px;display:grid;place-items:center;background:#fff}
+.poster-qr img,.poster-qr canvas{max-width:100%;height:auto}
+.print-poster>p:last-child{max-width:100%;font:500 10px/1.4 Inter;overflow-wrap:anywhere}
+@media(max-width:900px){.perk-fields,.partner-admin,.shop-redeem,.shop-report{padding:10px;margin:12px 0}.quest-perks{padding:8px}.coupon-card>b{font-size:20px}}
+@media print{body.printing-quest-poster *{visibility:hidden!important}body.printing-quest-poster .print-poster,body.printing-quest-poster .print-poster *{visibility:visible!important}body.printing-quest-poster .print-poster{position:absolute;inset:0 auto auto 0;width:100%;min-height:95vh;box-shadow:none;border:4px solid #111;break-inside:avoid}}
+.partner-head-link{min-height:38px;padding:0 10px;border:2px solid #111;background:#ffdc8a;color:#111;font:700 8px Silkscreen}
+@media(max-width:900px){.partner-head-link{min-height:38px;padding:0 7px;font-size:7px}}

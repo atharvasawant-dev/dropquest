@@ -178,3 +178,18 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [x] No SQL was executed, and no push or deployment was performed.
 - [x] `npm run build` passes after this pass (Vite reports the existing ~1.06 MB MapLibre chunk size warning).
 - [ ] Logged-out map/feed, browser console, and phone/desktop layout check against staging were not observed: the browser origin permission policy blocked `http://localhost:5173/`. No alternate route was used.
+
+## Quest Perks implementation pass (requested 2026-12-27)
+- [x] Left the user-provided `supabase/schema.sql` unchanged; no SQL was run.
+- [x] Added the signed-in Partner with us request form and Scout HQ flows for reviewing requests, creating businesses, managing member emails, pausing/reactivating shops, and monthly redemption/visit reports.
+- [x] Added My Shop redemption/report screen, My Coupons, and My Quests with pending-only perk setup/retry through the listed RPCs.
+- [x] Added check-in and winner perk setup to the host quest form; when a perk RPC fails after quest creation, the UI tells the host to retry from My Quests.
+- [x] Loaded public perk data through `get_quest_perks`, showed partner badge/shop/perk availability on map quest rows and detail, and made Sponsored filter depend on attached perks.
+- [x] Added walk-in joins/check-ins for perk quests while the end time remains open, suppressing clue entry after a winner; coupon notices only show after `my_coupons()` confirms an issued coupon.
+- [x] Added quest sharing and a printable poster view with a browser QR generator; QR generation uses a client-side library loaded from cdnjs. The npm registry certificate check failed for a local package install, so TLS verification was not weakened.
+- [x] Updated README to describe current code and mark remaining roadmap work.
+- [x] `npm run build` passes after this pass; Vite reports the existing 1.06 MB MapLibre chunk size warning.
+- [ ] Admin/shop/partner workflows and coupon issuance/redemption are not yet end-to-end tested against staging. Live staging API responses were not inspected in this pass.
+- [ ] Phone and desktop layout and browser console review were not observed: the saved browser origin policy blocks `http://localhost:5173/`; no workaround was attempted. The dev server did start on port 5173.
+- [x] `git diff --check` passes; perk/coupon/business data paths use RPCs and no direct queries to the protected perk/business tables were found.
+- [x] No SQL, deployment, or repo visibility changes were performed.

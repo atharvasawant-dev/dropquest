@@ -628,3 +628,351 @@ using(bucket_id='quest-submissions' and public.can_read_submission(name));
 -- Start, cancel and end quests automatically, checked every minute.
 create extension if not exists pg_cron;
 select cron.schedule('dropquest-finish-due','* * * * *','select public.finish_due_challenges();');
+
+-- ===== Quest Perks: partner businesses, coupons, redemption =====
+-- Players never pay. A partner business attaches perks to a quest and redeems one-time codes.
+
+create table if not exists public.businesses (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) between 2 and 80),
+  category text not null default 'shop' check (length(category) between 2 and 40),
+  address text not null default '' check (length(address) <= 200),
+  contact text not null default '' check (length(contact) <= 120),
+  status text not null default 'active' check (status in ('active','paused')),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.business_members (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (business_id,user_id)
+);
+create table if not exists public.quest_perks (
+  id uuid primary key default gen_random_uuid(),
+  challenge_id uuid not null references public.challenges(id) on delete cascade,
+  business_id uuid not null references public.businesses(id),
+  tier text not null check (tier in ('checkin','winner')),
+  title text not null check (length(trim(title)) between 3 and 80),
+  terms text not null default '' check (length(terms) <= 500),
+  max_claims int not null check (max_claims between 1 and 1000),
+  valid_days int not null default 7 check (valid_days between 1 and 90),
+  created_at timestamptz not null default now(),
+  unique (challenge_id,tier)
+);
+create table if not exists public.perk_coupons (
+  id uuid primary key default gen_random_uuid(),
+  perk_id uuid not null references public.quest_perks(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
+  code text not null unique,
+  status text not null default 'issued' check (status in ('issued','redeemed')),
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  redeemed_at timestamptz,
+  redeemed_by uuid references public.users(id) on delete set null,
+  unique (perk_id,user_id)
+);
+create table if not exists public.partner_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  business_name text not null check (length(trim(business_name)) between 2 and 80),
+  contact_name text not null check (length(trim(contact_name)) between 2 and 60),
+  contact text not null check (length(trim(contact)) between 6 and 120),
+  city text not null check (length(trim(city)) between 2 and 60),
+  message text not null default '' check (length(message) <= 500),
+  status text not null default 'new' check (status in ('new','closed')),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists partner_requests_one_open on public.partner_requests(user_id) where status='new';
+
+alter table public.businesses enable row level security;
+alter table public.business_members enable row level security;
+alter table public.quest_perks enable row level security;
+alter table public.perk_coupons enable row level security;
+alter table public.partner_requests enable row level security;
+revoke all on public.businesses,public.business_members,public.quest_perks,public.perk_coupons,public.partner_requests from anon,authenticated;
+
+create or replace function public.assert_admin()
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ if not exists(select 1 from public.admin_users a where a.user_id=uid) then raise exception 'Admin access required'; end if;
+ return uid;
+end $$;
+
+create or replace function public.new_coupon_code()
+returns text language sql volatile set search_path=public,extensions,pg_temp as $$
+ select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789',1+(get_byte(b.bytes,i)%31),1),'')
+ from (select extensions.gen_random_bytes(8) as bytes) b, generate_series(0,7) i
+$$;
+
+-- Coupons are created by the database when a check-in or a winner is recorded.
+create or replace function public.issue_coupons()
+returns trigger language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare p public.quest_perks%rowtype; n int;
+begin
+ for p in select * from public.quest_perks q where q.challenge_id=new.challenge_id and q.tier=tg_argv[0] for update loop
+   if exists(select 1 from public.business_members m where m.business_id=p.business_id and m.user_id=new.user_id) then continue; end if;
+   if not exists(select 1 from public.businesses b where b.id=p.business_id and b.status='active') then continue; end if;
+   select count(*) into n from public.perk_coupons k where k.perk_id=p.id;
+   if n>=p.max_claims then continue; end if;
+   insert into public.perk_coupons(perk_id,user_id,code,expires_at)
+   values(p.id,new.user_id,public.new_coupon_code(),now()+make_interval(days=>p.valid_days))
+   on conflict(perk_id,user_id) do nothing;
+ end loop;
+ return new;
+end $$;
+drop trigger if exists issue_checkin_coupon on public.check_ins;
+create trigger issue_checkin_coupon after insert on public.check_ins for each row execute function public.issue_coupons('checkin');
+drop trigger if exists issue_winner_coupon on public.winners;
+create trigger issue_winner_coupon after insert on public.winners for each row execute function public.issue_coupons('winner');
+
+create or replace function public.admin_create_business(p_name text,p_category text,p_address text,p_contact text)
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
+declare new_id uuid;
+begin
+ perform public.assert_admin();
+ insert into public.businesses(name,category,address,contact)
+ values(trim(p_name),coalesce(nullif(trim(p_category),''),'shop'),coalesce(trim(p_address),''),coalesce(trim(p_contact),'')) returning id into new_id;
+ return new_id;
+end $$;
+
+create or replace function public.admin_set_business_member(p_business_id uuid,p_email text,p_member boolean)
+returns void language plpgsql security definer set search_path=public,auth,pg_temp as $$
+declare target uuid;
+begin
+ perform public.assert_admin();
+ select u.id into target from auth.users au join public.users u on u.id=au.id where lower(au.email)=lower(trim(p_email));
+ if target is null then raise exception 'No completed profile uses that email. Ask them to sign in once first'; end if;
+ if p_member then
+   insert into public.business_members(business_id,user_id) values(p_business_id,target) on conflict do nothing;
+ else
+   delete from public.business_members m where m.business_id=p_business_id and m.user_id=target;
+ end if;
+end $$;
+
+create or replace function public.admin_set_business_status(p_business_id uuid,p_status text)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ perform public.assert_admin();
+ update public.businesses b set status=p_status where b.id=p_business_id;
+ if not found then raise exception 'Business not found'; end if;
+end $$;
+
+create or replace function public.admin_list_businesses()
+returns table(id uuid,name text,category text,address text,contact text,status text,member_emails text[],redeemed_total int)
+language plpgsql security definer set search_path=public,auth,pg_temp as $$
+begin
+ perform public.assert_admin();
+ return query select b.id,b.name,b.category,b.address,b.contact,b.status,
+   array(select au.email::text from public.business_members m join auth.users au on au.id=m.user_id where m.business_id=b.id order by au.email),
+   (select count(*)::int from public.perk_coupons k join public.quest_perks q on q.id=k.perk_id where q.business_id=b.id and k.status='redeemed')
+ from public.businesses b order by b.name;
+end $$;
+
+create or replace function public.my_businesses()
+returns table(id uuid,name text,address text,status text)
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ return query select b.id,b.name,b.address,b.status from public.businesses b
+ join public.business_members m on m.business_id=b.id where m.user_id=uid order by b.name;
+end $$;
+
+-- Perks can only be set while the quest is pending, so admin approval covers them.
+create or replace function public.set_quest_perk(p_challenge_id uuid,p_business_id uuid,p_tier text,p_title text,p_terms text,p_max_claims int,p_valid_days int)
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; perk uuid;
+begin
+ select * into c from public.challenges x where x.id=p_challenge_id for update;
+ if not found then raise exception 'Quest not found'; end if;
+ if not exists(select 1 from public.admin_users a where a.user_id=uid)
+    and not (c.host_id=uid and exists(select 1 from public.business_members m where m.business_id=p_business_id and m.user_id=uid))
+ then raise exception 'Only the partner hosting this quest can add perks'; end if;
+ if c.status<>'pending' then raise exception 'Perks can only be changed before the quest is approved'; end if;
+ if not exists(select 1 from public.businesses b where b.id=p_business_id and b.status='active') then raise exception 'Partner account is not active'; end if;
+ insert into public.quest_perks(challenge_id,business_id,tier,title,terms,max_claims,valid_days)
+ values(p_challenge_id,p_business_id,p_tier,trim(p_title),coalesce(trim(p_terms),''),p_max_claims,coalesce(p_valid_days,7))
+ on conflict(challenge_id,tier) do update set business_id=excluded.business_id,title=excluded.title,terms=excluded.terms,max_claims=excluded.max_claims,valid_days=excluded.valid_days
+ returning id into perk;
+ return perk;
+end $$;
+
+create or replace function public.get_quest_perks(p_challenge_ids uuid[])
+returns table(challenge_id uuid,business_name text,business_address text,tier text,title text,terms text,max_claims int,claimed int,valid_days int)
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ return query select q.challenge_id,b.name,b.address,q.tier,q.title,q.terms,q.max_claims,
+   (select count(*)::int from public.perk_coupons k where k.perk_id=q.id),q.valid_days
+ from public.quest_perks q join public.businesses b on b.id=q.business_id join public.challenges c on c.id=q.challenge_id
+ where q.challenge_id=any(p_challenge_ids)
+   and ((b.status='active' and c.status in ('open','live','ended','cancelled')) or c.host_id=auth.uid()
+     or exists(select 1 from public.admin_users a where a.user_id=auth.uid()))
+ order by q.challenge_id,q.tier;
+end $$;
+
+create or replace function public.my_coupons()
+returns table(code text,status text,tier text,title text,terms text,business_name text,business_address text,quest_title text,issued_at timestamptz,expires_at timestamptz,redeemed_at timestamptz)
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ return query select k.code,case when k.status='issued' and k.expires_at<=now() then 'expired' else k.status end,
+   q.tier,q.title,q.terms,b.name,b.address,c.title,k.issued_at,k.expires_at,k.redeemed_at
+ from public.perk_coupons k join public.quest_perks q on q.id=k.perk_id
+ join public.businesses b on b.id=q.business_id join public.challenges c on c.id=q.challenge_id
+ where k.user_id=uid order by k.issued_at desc;
+end $$;
+
+create or replace function public.redeem_coupon(p_code text)
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); r record;
+begin
+ select k.id,k.status,k.expires_at,q.tier,q.title,q.terms,b.name as business_name,b.status as business_status,c.title as quest_title
+ into r from public.perk_coupons k join public.quest_perks q on q.id=k.perk_id
+ join public.businesses b on b.id=q.business_id join public.challenges c on c.id=q.challenge_id
+ where k.code=upper(regexp_replace(coalesce(p_code,''),'[^A-Za-z0-9]','','g'))
+   and exists(select 1 from public.business_members m where m.business_id=b.id and m.user_id=uid)
+ for update of k;
+ if not found then raise exception 'Code not found for your business'; end if;
+ if r.business_status<>'active' then raise exception 'Partner account is paused'; end if;
+ if r.status='redeemed' then raise exception 'Code already used'; end if;
+ if r.expires_at<=now() then raise exception 'Code expired'; end if;
+ update public.perk_coupons k set status='redeemed',redeemed_at=now(),redeemed_by=uid where k.id=r.id;
+ return jsonb_build_object('title',r.title,'terms',r.terms,'tier',r.tier,'business_name',r.business_name,'quest_title',r.quest_title);
+end $$;
+
+-- A visit is one customer redeeming at least one code for one quest. No player identities are returned.
+create or replace function public.business_report(p_business_id uuid,p_from timestamptz,p_to timestamptz)
+returns table(challenge_id uuid,quest_title text,issued int,redeemed int,visits int)
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ if not exists(select 1 from public.business_members m where m.business_id=p_business_id and m.user_id=uid)
+    and not exists(select 1 from public.admin_users a where a.user_id=uid) then raise exception 'Partner access required'; end if;
+ return query select c.id,c.title,
+   (count(k.id) filter(where k.issued_at>=p_from and k.issued_at<p_to))::int,
+   (count(k.id) filter(where k.redeemed_at>=p_from and k.redeemed_at<p_to))::int,
+   (count(distinct k.user_id) filter(where k.redeemed_at>=p_from and k.redeemed_at<p_to))::int
+ from public.quest_perks q join public.challenges c on c.id=q.challenge_id left join public.perk_coupons k on k.perk_id=q.id
+ where q.business_id=p_business_id group by c.id,c.title,c.starts_at order by c.starts_at desc;
+end $$;
+
+create or replace function public.admin_billing_report(p_from timestamptz,p_to timestamptz)
+returns table(business_id uuid,business_name text,redeemed int,visits int)
+language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ perform public.assert_admin();
+ return query select b.id,b.name,count(k.id)::int,(count(distinct (q.challenge_id,k.user_id)) filter(where k.id is not null))::int
+ from public.businesses b left join public.quest_perks q on q.business_id=b.id
+ left join public.perk_coupons k on k.perk_id=q.id and k.redeemed_at>=p_from and k.redeemed_at<p_to
+ group by b.id,b.name order by b.name;
+end $$;
+
+create or replace function public.submit_partner_request(p_business_name text,p_contact_name text,p_contact text,p_city text,p_message text)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ if exists(select 1 from public.partner_requests r where r.user_id=uid and r.status='new') then raise exception 'Your request is already with us'; end if;
+ insert into public.partner_requests(user_id,business_name,contact_name,contact,city,message)
+ values(uid,trim(p_business_name),trim(p_contact_name),trim(p_contact),trim(p_city),coalesce(trim(p_message),''));
+end $$;
+
+create or replace function public.admin_partner_requests()
+returns table(id uuid,business_name text,contact_name text,contact text,city text,message text,account_email text,created_at timestamptz)
+language plpgsql security definer set search_path=public,auth,pg_temp as $$
+begin
+ perform public.assert_admin();
+ return query select r.id,r.business_name,r.contact_name,r.contact,r.city,r.message,au.email::text,r.created_at
+ from public.partner_requests r join auth.users au on au.id=r.user_id where r.status='new' order by r.created_at;
+end $$;
+
+create or replace function public.admin_close_partner_request(p_request_id uuid)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+begin
+ perform public.assert_admin();
+ update public.partner_requests r set status='closed' where r.id=p_request_id and r.status='new';
+ if not found then raise exception 'Open request not found'; end if;
+end $$;
+
+create or replace function public.my_hosted_quests()
+returns table(id uuid,title text,kind text,status text,place_label text,starts_at timestamptz,ends_at timestamptz,min_players int,player_count int,has_perks boolean)
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ return query select c.id,c.title,c.kind,c.status,c.place_label,c.starts_at,c.ends_at,c.min_players,
+   (select count(*)::int from public.participants p where p.challenge_id=c.id),
+   exists(select 1 from public.quest_perks q where q.challenge_id=c.id)
+ from public.challenges c where c.host_id=uid order by c.created_at desc;
+end $$;
+
+-- The next three replace earlier versions: quests with perks accept walk-ins and are never cancelled for low turnout.
+create or replace function public.join_challenge(p_challenge_id uuid)
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; n int; walk_in boolean;
+begin
+ select * into c from public.challenges where id=p_challenge_id for update;
+ walk_in:=exists(select 1 from public.quest_perks q where q.challenge_id=p_challenge_id);
+ if not found or not coalesce((c.status='open' and c.starts_at>now()) or (walk_in and c.status in ('open','live','ended') and c.ends_at>now()),false)
+ then raise exception 'Quest is not open for joining'; end if;
+ if c.host_id=uid then raise exception 'Hosts cannot join their own quest'; end if;
+ if exists(select 1 from public.blocks b where (b.blocker_id=uid and b.blocked_id=c.host_id) or (b.blocker_id=c.host_id and b.blocked_id=uid)) then raise exception 'This quest is unavailable'; end if;
+ if exists(select 1 from public.participants p where p.challenge_id=p_challenge_id and p.user_id=uid) then raise exception 'You already joined this quest'; end if;
+ select count(*) into n from public.participants where challenge_id=p_challenge_id;
+ if n>=c.max_players then raise exception 'Quest is full'; end if;
+ insert into public.participants(challenge_id,user_id) values(p_challenge_id,uid);
+ return jsonb_build_object('joined',true,'player_count',n+1,'max_players',c.max_players);
+end $$;
+
+create or replace function public.check_in(p_challenge_id uuid,p_lat double precision,p_lng double precision)
+returns void language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; point extensions.geography(point,4326); walk_in boolean;
+begin
+ if p_lat is null or p_lng is null or abs(p_lat)>90 or abs(p_lng)>180 then raise exception 'Invalid check-in location'; end if;
+ select * into c from public.challenges where id=p_challenge_id for update;
+ walk_in:=exists(select 1 from public.quest_perks q where q.challenge_id=p_challenge_id);
+ if not found or not coalesce(c.status='live' or (walk_in and c.status='ended'),false) or c.starts_at>now() or c.ends_at<=now() then raise exception 'Quest is not live'; end if;
+ if not exists(select 1 from public.participants where challenge_id=p_challenge_id and user_id=uid) then raise exception 'Join this quest first'; end if;
+ point:=extensions.st_setsrid(extensions.st_makepoint(p_lng,p_lat),4326)::extensions.geography;
+ if not extensions.st_dwithin(point,c.exact_location,100) then raise exception 'Move within 100 metres of the quest'; end if;
+ insert into public.check_ins(challenge_id,user_id,location) values(p_challenge_id,uid,point) on conflict(challenge_id,user_id) do nothing;
+end $$;
+
+create or replace function public.finish_due_challenges()
+returns int language plpgsql security definer set search_path=public,pg_temp as $$
+declare changed int:=0; ended_ids uuid[];
+begin
+ with due as (select c.id from public.challenges c where c.status='open' and c.starts_at<=now() for update skip locked),
+ updated as (update public.challenges c set status=case when (select count(*) from public.participants p where p.challenge_id=c.id)>=c.min_players
+     or exists(select 1 from public.quest_perks q where q.challenge_id=c.id) then 'live' else 'cancelled' end
+   from due where c.id=due.id returning c.id,c.status)
+ insert into public.in_app_alerts(user_id,challenge_id,kind)
+ select p.user_id,u.id,case when u.status='live' then 'quest_live' else 'quest_cancelled' end
+ from updated u join public.participants p on p.challenge_id=u.id;
+ get diagnostics changed=row_count;
+ with due as (select c.id from public.challenges c where c.status='live' and c.ends_at<=now() for update skip locked),
+ updated as (update public.challenges c set status='ended' from due where c.id=due.id returning c.id,c.kind,c.host_id,c.ends_at)
+ select array_agg(id) filter(where kind in ('photo','creative')) into ended_ids from updated;
+ if coalesce(array_length(ended_ids,1),0)>0 then
+   insert into public.in_app_alerts(user_id,challenge_id,kind)
+   select host_id,id,'quest_ended' from public.challenges where id=any(ended_ids);
+ end if;
+ insert into public.in_app_alerts(user_id,challenge_id,kind)
+ select a.user_id,c.id,'winner_decision_due'
+ from public.challenges c join public.admin_users a on true
+ where c.kind in ('photo','creative') and c.status='ended' and c.ends_at+interval '24 hours'<=now()
+   and exists(select 1 from public.submissions s where s.challenge_id=c.id)
+   and not exists(select 1 from public.winners w where w.challenge_id=c.id)
+   and not exists(select 1 from public.in_app_alerts old where old.user_id=a.user_id and old.challenge_id=c.id and old.kind='winner_decision_due');
+ return changed+coalesce(array_length(ended_ids,1),0);
+end $$;
+
+revoke all on function public.assert_admin(),public.new_coupon_code(),public.issue_coupons(),
+ public.admin_create_business(text,text,text,text),public.admin_set_business_member(uuid,text,boolean),public.admin_set_business_status(uuid,text),public.admin_list_businesses(),
+ public.my_businesses(),public.set_quest_perk(uuid,uuid,text,text,text,int,int),public.get_quest_perks(uuid[]),public.my_coupons(),public.redeem_coupon(text),
+ public.business_report(uuid,timestamptz,timestamptz),public.admin_billing_report(timestamptz,timestamptz),public.submit_partner_request(text,text,text,text,text),
+ public.admin_partner_requests(),public.admin_close_partner_request(uuid),public.my_hosted_quests() from public,anon,authenticated;
+grant execute on function
+ public.admin_create_business(text,text,text,text),public.admin_set_business_member(uuid,text,boolean),public.admin_set_business_status(uuid,text),public.admin_list_businesses(),
+ public.my_businesses(),public.set_quest_perk(uuid,uuid,text,text,text,int,int),public.get_quest_perks(uuid[]),public.my_coupons(),public.redeem_coupon(text),
+ public.business_report(uuid,timestamptz,timestamptz),public.admin_billing_report(timestamptz,timestamptz),public.submit_partner_request(text,text,text,text,text),
+ public.admin_partner_requests(),public.admin_close_partner_request(uuid),public.my_hosted_quests() to authenticated;
+grant execute on function public.get_quest_perks(uuid[]) to anon;

@@ -2,7 +2,7 @@
 
 **DropQuest brings people to real places through quests. Players always join free. Local businesses sponsor quests with perks to get real visitors.**
 
-DropQuest is a mobile-first app for location-based scavenger hunts and creative challenges. The app is a work in progress; the business-funded Quest Perks model below is planned and is not built yet.
+DropQuest is a mobile-first app for location-based scavenger hunts and creative challenges. Quest Perks screens and RPC integrations are implemented in this codebase; the end-to-end business flow still needs staging verification.
 
 ## Screenshots
 
@@ -14,9 +14,9 @@ DropQuest is a mobile-first app for location-based scavenger hunts and creative 
 | --- | --- |
 | ![DropQuest quest details](docs/screenshots/quest-detail.png) | ![DropQuest mobile map and quest sheet](docs/screenshots/mobile.png) |
 
-## The idea: Quest Perks — Planned
+## The idea: Quest Perks
 
-Quest Perks is a planned business sponsorship model. It is not available in the current app.
+Quest Perks is the business sponsorship model supported by the current app code. Live business workflows have not yet been verified end to end.
 
 - A business contacts DropQuest and becomes a partner.
 - The business runs a quest at its location.
@@ -25,7 +25,7 @@ Quest Perks is a planned business sponsorship model. It is not available in the 
 - Perks are one-time coupon codes that the business redeems in the app.
 - The business pays the platform per verified visit. Players never pay.
 
-This plan has no betting, entry fees, or pooled player money. Partner accounts, coupon issuance and redemption, and per-visit billing have not been built.
+There is no betting, entry fee, or pooled player money. The app has no payment gateway; the admin billing report shows redemption and verified visit counts, but it does not charge businesses.
 
 ## Who it is for
 
@@ -43,18 +43,20 @@ This plan has no betting, entry fees, or pooled player money. Partner accounts, 
 - Host eligible creative quests and select a winner after the quest ends; an admin decision path is included for overdue cases.
 - Use profile, report, host follow, alerts, XP and badges, city leaderboard, and repeat-play screens.
 - Use private creative submission storage and server-side RPCs for live quest operations when connected to Supabase.
+- Submit a signed-in partner request; admins can review requests, create shops, manage staff membership and status, and view monthly redemption/visit reports.
+- Partner hosts can attach check-in and winner perks to pending quests; admins can see those perks during quest review.
+- Display attached perks and remaining coupon availability, allow walk-in joins/check-ins during the perk quest window, and show My Coupons after server-issued rewards.
+- Partner staff can redeem a one-time code in My Shop; partner reports, My Quests retry for pending perks, and printable QR quest posters are included.
 
-The app includes these areas, but live behavior has not all been verified end to end. See [PROGRESS.md](PROGRESS.md) for tested and untested flows. Players always join free. Money rewards are disabled; there are no payments, wallets, entry fees, or pooled money features.
+These Quest Perks screens and flows are present in code, but the live partner and coupon path has not yet been verified end to end. See [PROGRESS.md](PROGRESS.md) for tested and untested flows. Players always join free. Money rewards are disabled; there are no payments, wallets, entry fees, or pooled money features.
 
 ## What we are building next
 
-**Planned Quest Perks work:**
+**Planned:**
 
-- Partner accounts for local businesses
-- One-time perk coupons and in-app code redemption
-- Verified visit counts and business billing based on those visits
-- A “Partner with us” page
+- Self-service partner onboarding and a richer partner account experience
 - Later: streak perks and a multi-shop city pass
+- Operational billing and partner support processes; the app does not charge businesses
 
 These are roadmap items, not current features. No partner, user, visit, or pricing claims are made here.
 
@@ -64,7 +66,7 @@ These are roadmap items, not current features. No partner, user, visit, or prici
 2. Join an open quest if it has capacity. Joining is free.
 3. When the quest starts, go to its public location and check in.
 4. Complete a treasure clue or submit creative work, depending on the quest type.
-5. For treasure hunts, the server validates clue submissions and decides the first eligible correct submission. For creative quests, the host selects an eligible submission after the quest ends; an admin decision path is available if the host misses the judging window.
+5. For treasure hunts, the server validates clue submissions and decides the first eligible correct submission. For creative quests, the host selects an eligible submission after the quest ends; an admin decision path is available if the host misses the judging window. For quests with partner perks, players can join and check in during the walk-in window, including after a treasure winner is selected; clue entry closes when a winner is found.
 
 ## Tech stack
 
