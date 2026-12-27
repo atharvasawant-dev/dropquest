@@ -916,7 +916,7 @@ function QuestBoard({ quests, isAdmin, user, now, center, selectedQuestId, onCre
   const [sheetHeight, setSheetHeight] = useState<'closed' | 'peek' | 'open'>(() => window.matchMedia('(min-width: 901px)').matches ? 'open' : 'closed');
   const expanded = sheetHeight !== 'closed';
   return <aside className={`side quest-sheet ${sheetHeight}`}>
-    <button className="sheet-toggle" onClick={() => setSheetHeight(value => value === 'closed' ? 'peek' : value === 'peek' ? 'open' : 'closed')} aria-expanded={expanded}><span className="sheet-grip"/><b>{expanded ? 'NEARBY QUESTS' : `⚑ ${visible.length} QUESTS NEARBY`}</b><span>{sheetHeight === 'open' ? 'COLLAPSE −' : sheetHeight === 'peek' ? 'EXPAND ↑' : 'OPEN QUEST LIST ↑'}</span></button>
+    <div className="quest-sheet-actions"><button className="sheet-toggle" onClick={() => setSheetHeight(value => value === 'closed' ? 'peek' : value === 'peek' ? 'open' : 'closed')} aria-expanded={expanded}><span className="sheet-grip"/><b>{expanded ? 'NEARBY QUESTS' : `⚑ ${visible.length} QUESTS NEARBY`}</b><span>{sheetHeight === 'open' ? 'COLLAPSE −' : sheetHeight === 'peek' ? 'EXPAND ↑' : 'OPEN QUEST LIST ↑'}</span></button><button className="desktop-create" onClick={onCreate}>+ HOST A QUEST</button></div>
     <button className="mobile-create" onClick={onCreate}>+ HOST</button>
     {expanded && <>
       <div className="filter"><span>{visible.length} ON MAP</span><span>{quests.filter(q => q.status === 'open').length} OPEN</span><span>{quests.filter(q => q.status === 'live').length} LIVE</span></div>
