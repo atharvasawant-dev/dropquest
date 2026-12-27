@@ -1120,7 +1120,7 @@ function AdminPanel({ quests, onApprove, onReject, onModerateReport, onReviewWin
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    void Promise.all([supabase.rpc('pending_reports'), supabase.rpc('admin_winner_decisions')]).then(([reportResult,winnerResult]) => { if (active) { setReports((reportResult.data || []) as typeof reports); setWinnerCases((winnerResult.data || []) as typeof winnerCases); setReportError(friendlyServerError(reportResult.error?.message || winnerResult.error?.message || '')); } });
+    void Promise.all([supabase.rpc('pending_reports'), supabase.rpc('admin_winner_decisions')]).then(([reportResult,winnerResult]) => { if (active) { setReports((reportResult.data || []) as typeof reports); setWinnerCases((winnerResult.data || []) as typeof winnerCases); const errorMessage = reportResult.error?.message || winnerResult.error?.message; setReportError(errorMessage ? friendlyServerError(errorMessage) : ''); } });
     return () => { active = false; };
   }, []);
   useEffect(() => {
