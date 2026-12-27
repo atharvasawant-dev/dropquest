@@ -155,3 +155,51 @@ footer a{color:var(--cream);font:inherit;text-decoration:underline;text-underlin
 .host-head-compact{display:none}
 @media(max-width:900px){.host-head-button{width:40px;min-width:40px;height:38px;min-height:38px;padding:0;font:700 20px Inter}.host-head-full{display:none}.host-head-compact{display:inline}}
 @media(max-width:380px){.host-head-button{width:36px;min-width:36px}}
+
+/* Partner/player simplification */
+.searchbar{gap:6px;width:min(460px,calc(100vw - 42px))}
+.searchbar input{flex:1;min-width:0;width:auto}
+.searchbar button{min-width:44px;min-height:42px}
+.map-place{display:block;color:#e8f4ff;text-shadow:0 1px 3px #000;font:600 11px Inter;padding:4px 7px;background:#0b1a33d9;border:1px solid #3a9bc1;align-self:flex-start}
+.map-hud{pointer-events:none}.search-stack{pointer-events:auto}
+.quest-list{overflow-x:hidden;scrollbar-width:thin;min-width:0}
+.quest-row{flex:0 0 auto;height:auto;min-width:0;max-width:100%;overflow:hidden}
+.quest-open{min-width:0;max-width:100%;overflow:hidden}
+.row-copy{min-width:0;overflow-wrap:anywhere}
+.row-copy b,.row-copy small{white-space:normal;overflow-wrap:anywhere}
+.row-reward{min-width:0;max-width:100px;white-space:normal;overflow-wrap:anywhere}
+.quest-sheet{overflow-x:hidden}
+.report-link{align-self:flex-start;min-height:36px;padding:5px 9px;font:500 11px Inter;text-decoration:underline}
+.shop-tabs{position:sticky;top:-20px;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 0;background:var(--paper)}
+.shop-tabs button{min-height:44px;padding:4px;border:2px solid #111;background:#ded6bd;font:700 8px Silkscreen}
+.shop-tabs button.active{background:var(--orange);box-shadow:2px 2px #111}
+@media(max-width:900px){
+  .shell{height:100dvh;min-height:0;overflow:hidden;padding:5px 6px max(4px,env(safe-area-inset-bottom));gap:5px}
+  .top{height:46px;min-height:46px;grid-template-columns:1fr auto;gap:5px}
+  .title-plate{display:none}
+  .brand{font-size:12px;grid-template-columns:24px auto}
+  .brand-icon{font-size:23px}
+  .brand small{font-size:6px;letter-spacing:1px}
+  .top-actions{gap:5px}
+  .partner-head-link{min-height:40px;font-size:7px}
+  .avatar{width:38px;height:38px}
+  .game{position:relative;display:block;flex:1;min-height:0;border-width:5px;outline-width:2px;box-shadow:3px 3px #07122c}
+  .map-wrap{position:absolute;inset:0;min-height:0}
+  .map-hud{top:8px;left:8px;right:8px;width:auto;gap:5px}
+  .searchbar{width:100%;height:44px}
+  .map-place{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .locate{display:none!important}
+  .side.quest-sheet{z-index:6;left:0;right:0;bottom:0;width:100%;max-height:72%;padding:7px 9px max(8px,env(safe-area-inset-bottom));border-width:3px 0 0;box-shadow:0 -4px #071323}
+  .quest-sheet-actions{display:flex!important}
+  .side.quest-sheet .sheet-toggle{width:100%;min-width:0}
+  .quest-list{max-height:none;overflow-y:auto;overflow-x:hidden}
+  .quest-row{margin-right:2px}
+  .quest-open{flex:1}
+  .row-reward{max-width:88px}
+  .overlay{z-index:12}
+  .modal{overflow-x:hidden}
+  .shop-tabs{top:-20px}
+}
+@media(max-width:380px){.top{grid-template-columns:minmax(0,1fr) auto}.brand{font-size:10px}.partner-head-link{padding:0 5px}.side.quest-sheet{padding-left:7px;padding-right:7px}}
+.coupons-head-link{min-height:40px;padding:0 10px;border:2px solid #111;background:#e8f4ff;color:#111;font:700 8px Silkscreen;box-shadow:2px 2px #061025}
+@media(max-width:900px){.coupons-head-link{min-height:40px;padding:0 7px;font-size:7px}}
