@@ -743,7 +743,7 @@ function App() {
 
   return (
     <main className="shell">
-      <Header user={user} soundOn={soundOn} alertCount={alerts.length} onPartner={() => setPanel('partner')} onAlerts={() => setPanel('alerts')} onToggleSound={toggleSound} onAccount={() => setPanel(user ? 'profile' : 'login')} />
+      <Header user={user} soundOn={soundOn} alertCount={alerts.length} onHost={requestCreate} onPartner={() => setPanel('partner')} onAlerts={() => setPanel('alerts')} onToggleSound={toggleSound} onAccount={() => setPanel(user ? 'profile' : 'login')} />
       <section className="game">
         <MapPanel
           mapContainer={mapContainer} quests={filteredQuests} search={search} onSearchChange={setSearch} demoMode={!supabase} backendLoading={backendLoading} backendError={backendError} onRetry={() => void refreshLiveQuests()}
@@ -855,8 +855,8 @@ function App() {
   );
 }
 
-function Header({ user, soundOn, alertCount, onPartner, onAlerts, onToggleSound, onAccount }: { user: string; soundOn: boolean; alertCount: number; onPartner: () => void; onAlerts: () => void; onToggleSound: () => void; onAccount: () => void }) {
-  return <header className="top"><div className="brand"><span className="brand-icon">✦</span><span>DROP<span className="orange">QUEST</span></span><small>SCOUT THE MAP · PLAY IRL</small></div><div className="title-plate">QUEST CONTROL</div><div className="top-actions"><button className="sound" onClick={onToggleSound}>{soundOn ? '♫ SOUND ON' : '♪ SOUND OFF'}</button><button className="partner-head-link" onClick={onPartner}>PARTNER</button><button className="sound alert-button" onClick={onAlerts} aria-label={`${alertCount} alerts`}>♧ {alertCount || ''}</button><button className="avatar" onClick={onAccount}>{user ? user.slice(0, 1).toUpperCase() : '♙'}</button></div></header>;
+function Header({ user, soundOn, alertCount, onHost, onPartner, onAlerts, onToggleSound, onAccount }: { user: string; soundOn: boolean; alertCount: number; onHost: () => void; onPartner: () => void; onAlerts: () => void; onToggleSound: () => void; onAccount: () => void }) {
+  return <header className="top"><div className="brand"><span className="brand-icon">✦</span><span>DROP<span className="orange">QUEST</span></span><small>SCOUT THE MAP · PLAY IRL</small></div><div className="title-plate">QUEST CONTROL</div><div className="top-actions"><button className="sound" onClick={onToggleSound}>{soundOn ? '♫ SOUND ON' : '♪ SOUND OFF'}</button><button className="partner-head-link" onClick={onPartner}>PARTNER</button><button className="sound alert-button" onClick={onAlerts} aria-label={`${alertCount} alerts`}>♧ {alertCount || ''}</button><button className="host-head-button" onClick={onHost} aria-label="Host a quest"><span className="host-head-full">+ HOST A QUEST</span><span className="host-head-compact" aria-hidden="true">+</span></button><button className="avatar" onClick={onAccount}>{user ? user.slice(0, 1).toUpperCase() : '♙'}</button></div></header>;
 }
 
 function MapPanel({ mapContainer, quests, search, placeName, hasLocation, radius, filter, demoMode, backendLoading, backendError, onRetry, onRadius, onFilter, pickLocation, onCancelPick, onSearchChange, onSearch, onLocate, onTips, onSelectPlace, onShowDemo, onHost }: {
