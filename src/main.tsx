@@ -8,11 +8,11 @@ import './style.css';
 
 type QuestStatus = 'open' | 'live' | 'ended' | 'pending' | 'cancelled';
 type Quest = {
-  id: string; title: string; type: string; reward: string; place: string;
+  id: string; title: string; type: string; kind: string; reward: string; place: string;
   lat: number; lng: number; start: string; min: number; max: number;
   players: string[]; joined?: boolean; playerCount?: number; winnersFound?: number; winnerLimit?: number; status: QuestStatus; rules: string; winnerRule?: string; winnerName?: string; winnerReason?: string; endsAt?: number; hasWinner?: boolean; host: string; hostId?: string; rewardKind?: 'none' | 'badge' | 'voucher' | 'money'; creative?: boolean; sponsored?: boolean; perks?: QuestPerk[]; isDemo?: boolean; startsAt: number; demoCode?: string; rewardStatus?: string; isWinner?: boolean;
 };
-type QuestDraft = { title: string; type: string; reward: string; rewardKind: 'none' | 'badge' | 'voucher'; huntCode: string; start: string; end: string; place: string; min: string; max: string; rules: string; winnerRule: string };
+type QuestDraft = { title: string; type: string; kind: 'treasure' | 'photo' | 'custom'; reward: string; rewardKind: 'none'; huntCode: string; start: string; end: string; place: string; min: string; max: string; rules: string; winnerRule: string };
 type PartnerPerkDraft = { businessId: string; checkinTitle: string; checkinTerms: string; checkinClaims: string; checkinDays: string; winnerTitle: string; winnerTerms: string; winnerClaims: string; winnerDays: string };
 type Panel = '' | 'quest' | 'login' | 'create' | 'play' | 'code' | 'upload' | 'admin' | 'result' | 'report' | 'alerts' | 'profile' | 'judge' | 'partner' | 'shop' | 'coupons';
 
@@ -40,8 +40,10 @@ function questFromFeed(row: Record<string, unknown>, signedInName = ''): Quest {
   const players: string[] = [];
   const startsAt = new Date(String(row.starts_at)).getTime();
   const kind = String(row.kind || 'treasure');
+  const fallbackType = kind === 'treasure' ? 'Treasure hunt' : kind === 'photo' ? 'Photo quest' : kind === 'custom' ? 'Shop picks from people who came' : 'Creative';
+  const typeLabel = String(row.type_label || '').trim();
   return {
-    id: String(row.id), title: String(row.title || 'Quest'), type: kind === 'treasure' ? 'Treasure hunt' : kind === 'photo' ? 'Photo quest' : 'Creative',
+    id: String(row.id), title: String(row.title || 'Quest'), type: typeLabel || fallbackType, kind,
     reward: String(row.reward_label || 'No reward'), place: String(row.place_label || 'Public place'),
     lng: Number(row.lng), lat: Number(row.lat), start: new Date(startsAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), startsAt,
     endsAt: row.ends_at ? new Date(String(row.ends_at)).getTime() : undefined,
@@ -65,6 +67,11 @@ function isValidPoint(point: unknown): point is [number, number] {
   return Array.isArray(point) && point.length >= 2
     && Number.isFinite(point[0]) && Number.isFinite(point[1])
     && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90;
+}
+
+function readLastSearch(): { point: [number, number]; label: string } | null {
+  try { const value = JSON.parse(window.localStorage.getItem('dropquest-last-search') || 'null') as { point?: unknown; label?: unknown } | null; return value && isValidPoint(value.point) && typeof value.label === 'string' && value.label ? { point: value.point, label: value.label } : null; }
+  catch { return null; }
 }
 
 function isValidQuest(quest: unknown): quest is Quest {
@@ -180,14 +187,14 @@ function App() {
   const [toastPose, setToastPose] = useState<'happy' | 'sad' | 'point'>('happy');
   const [soundOn, setSoundOn] = useState(false);
   const [search, setSearch] = useState('');
-  const [center, setCenter] = useState<[number, number]>([77.5946, 12.9716]);
+  const [center, setCenter] = useState<[number, number]>(() => readLastSearch()?.point || [77.5946, 12.9716]);
   const [userPosition, setUserPosition] = useState<[number, number] | null>(null);
-  const [placeName, setPlaceName] = useState('Finding your area…');
+  const [placeName, setPlaceName] = useState(() => readLastSearch()?.label || 'Finding your area…');
   const [hasLocation, setHasLocation] = useState(false);
   const [radius, setRadius] = useState(10_000);
   const [pickLocation, setPickLocation] = useState(false);
   const [draftPoint, setDraftPoint] = useState<[number, number] | null>(null);
-  const [draft, setDraft] = useState<QuestDraft>({ title: '', type: 'Treasure hunt', reward: '', rewardKind: 'none', huntCode: '', start: localDateTimeAfter(10 * 60_000), end: localDateTimeAfter(130 * 60_000), place: '', min: '2', max: '1', rules: '', winnerRule: '' });
+  const [draft, setDraft] = useState<QuestDraft>({ title: '', type: 'Treasure hunt', kind: 'treasure', reward: '', rewardKind: 'none', huntCode: '', start: localDateTimeAfter(10 * 60_000), end: localDateTimeAfter(130 * 60_000), place: '', min: '500', max: '1', rules: '', winnerRule: 'First players with the secret code.' });
   const [partnerBusinesses, setPartnerBusinesses] = useState<PartnerBusiness[]>([]);
   const [partnerPerkDraft, setPartnerPerkDraft] = useState<PartnerPerkDraft>({ businessId: '', checkinTitle: '', checkinTerms: '', checkinClaims: '500', checkinDays: '7', winnerTitle: '', winnerTerms: '', winnerClaims: '1', winnerDays: '7' });
   const [partnerAdminOpen, setPartnerAdminOpen] = useState(false);
@@ -323,7 +330,7 @@ function App() {
       mapRef.current?.flyTo({ center: point, zoom: 13 });
       try { setPlaceName(await reversePlace(point) || 'Near you'); }
       catch { setPlaceName('Near you'); }
-    }, () => { setUserPosition(null); setHasLocation(false); setPlaceName('Location unavailable · Search a city'); });
+    }, () => { setUserPosition(null); setHasLocation(false); setPlaceName(readLastSearch()?.label || 'Location unavailable · Search a city'); });
   }, []);
 
   useEffect(() => {
@@ -590,7 +597,7 @@ function App() {
     const allWinnersSelected = position >= winnerLimit;
     setSelectedQuest(current => current ? { ...current, status: 'ended', winnersFound: position, winnerLimit, isWinner: userId === winnerId, hasWinner: allWinnersSelected, winnerName: String(data?.winner_name || 'Selected scout'), winnerReason: String(data?.winner_reason || reason.trim()), rewardStatus: current.rewardStatus && current.rewardStatus !== 'not_applicable' ? 'winner_declared' : current.rewardStatus } : current);
     await refreshLiveQuests(); await refreshPendingQuests();
-    if (allWinnersSelected) { setPanel('quest'); setConfetti(true); window.setTimeout(() => setConfetti(false), 2600); }
+    if (allWinnersSelected) { setPanel('coupons'); setConfetti(true); window.setTimeout(() => setConfetti(false), 2600); }
     notify(allWinnersSelected ? 'Pip: “All winners are in. Nice work, scouts!”' : `Pip: “Winner ${position} of ${winnerLimit} chosen. Pick the next entry.”`, 'point');
     return true;
   }
@@ -620,55 +627,52 @@ function App() {
 
   async function createQuest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const type = draft.type;
     const winners = Number(draft.max);
-    const min = 2;
-    const max = 500;
+    const playerLimit = Number(draft.min);
     const startsAt = new Date(draft.start).getTime();
     const endsAt = new Date(draft.end).getTime();
     if (!Number.isFinite(startsAt) || startsAt <= Date.now()) { notify('Choose a start time in the future.'); return; }
     if (!Number.isFinite(endsAt) || endsAt <= startsAt) { notify('Choose an end time after the start time.'); return; }
-    if (draft.title.trim().length < 4 || draft.rules.trim().length < 10) { notify('Quest name needs 4 characters and instructions need at least 10.'); return; }
-    if (!type.toLowerCase().includes('treasure') && draft.winnerRule.trim().length < 8) { notify('Add the judging criteria before submitting.'); return; }
-    if (!Number.isInteger(winners) || winners < 1 || winners > 20) { notify('Choose 1 to 20 winners.'); return; }
-    if (draft.rewardKind === 'voucher' && (draft.reward.trim().length < 3 || draft.reward.trim().length > 60)) { notify('Describe the sponsor voucher in 3 to 60 characters.'); return; }
+    if (draft.title.trim().length < 4 || draft.type.trim().length < 3 || draft.type.trim().length > 40 || draft.rules.trim().length < 10 || draft.rules.trim().length > 3000) { notify('Check the quest name, type label (3–40), and task (10–3000 characters).'); return; }
+    if (draft.kind !== 'treasure' && (draft.winnerRule.trim().length < 8 || draft.winnerRule.trim().length > 1000)) { notify('The winner rule must be 8–1000 characters.'); return; }
+    if (!Number.isInteger(winners) || winners < 1 || winners > 100) { notify('Choose 1 to 100 winners.'); return; }
+    if (!Number.isInteger(playerLimit) || playerLimit < 2 || playerLimit > 500) { notify('Player limit must be 2 to 500.'); return; }
+    if (draft.kind === 'treasure' && draft.huntCode.trim().length < 4) { notify('Secret code must be at least 4 characters.'); return; }
     const requestedPerks = [
-      { tier: 'checkin', title: partnerPerkDraft.checkinTitle, terms: partnerPerkDraft.checkinTerms, claims: partnerPerkDraft.checkinClaims, days: partnerPerkDraft.checkinDays },
-      { tier: 'winner', title: partnerPerkDraft.winnerTitle, terms: partnerPerkDraft.winnerTerms, claims: '1', days: partnerPerkDraft.winnerDays },
-    ].filter(perk => perk.tier === 'winner' || perk.title.trim());
-    if (!partnerPerkDraft.winnerTitle.trim() || !partnerPerkDraft.checkinTitle.trim()) { notify('Both the winner coupon and check-in discount are required.'); return; }
-    if (requestedPerks.length && !partnerPerkDraft.businessId && !partnerBusinesses.some(shop => shop.status === 'active')) { notify('Choose the partner shop for these perks.'); return; }
-    if (requestedPerks.some(perk => perk.title.trim().length < 3 || perk.title.trim().length > 80 || perk.terms.length > 500 || Number(perk.claims) < 1 || Number(perk.claims) > 1000 || Number(perk.days) < 1 || Number(perk.days) > 90)) { notify('Check perk title, terms, coupon limit and validity days.'); return; }
+      ...(partnerPerkDraft.checkinTitle.trim() ? [{ tier: 'checkin', title: partnerPerkDraft.checkinTitle, terms: partnerPerkDraft.checkinTerms, days: partnerPerkDraft.checkinDays }] : []),
+      { tier: 'winner', title: partnerPerkDraft.winnerTitle, terms: partnerPerkDraft.winnerTerms, days: partnerPerkDraft.winnerDays },
+    ];
+    if (requestedPerks.some(perk => perk.title.trim().length < 3 || perk.title.trim().length > 80 || perk.terms.length > 500 || !Number.isInteger(Number(perk.days)) || Number(perk.days) < 1 || Number(perk.days) > 90)) { notify('Coupon titles must be 3–80 characters, terms up to 500, and validity 1–90 days.'); return; }
+    if (!partnerPerkDraft.businessId && !partnerBusinesses.some(shop => shop.status === 'active')) { notify('Choose the partner shop for these coupons.'); return; }
     if (supabase) {
       const point = draftPoint || center;
-      const rewardKind = 'none';
-      const rewardLabel = '';
       const businessId = partnerPerkDraft.businessId || partnerBusinesses.find(shop => shop.status === 'active')?.id || '';
-      if (!businessId) { notify('No active partner shop is linked to your account.', 'sad'); return; }
       const { data: challengeId, error } = await supabase.rpc('create_challenge', {
-        p_title: draft.title.trim(), p_kind: type.toLowerCase().includes('treasure') ? 'treasure' : type.toLowerCase().includes('photo') ? 'photo' : 'creative',
-        p_reward_label: '', p_reward_kind: 'none', p_place_label: draft.place.trim(),
+        p_title: draft.title.trim(), p_kind: draft.kind,
+        p_reward_label: 'No reward', p_reward_kind: 'none', p_place_label: draft.place.trim(),
         p_reward_amount: null, p_currency: null, p_country_code: null,
         p_lat: point[1], p_lng: point[0], p_starts_at: new Date(startsAt).toISOString(),
-        p_min_players: 2, p_max_players: 500, p_rules: draft.rules.trim(), p_winner_rule: type.toLowerCase().includes('treasure') ? 'First players with the correct code win.' : draft.winnerRule.trim(), p_ends_at: new Date(endsAt).toISOString(), p_hunt_code: draft.huntCode.trim() || null,
+        p_min_players: 2, p_max_players: playerLimit, p_rules: draft.rules.trim(),
+        p_winner_rule: draft.kind === 'treasure' ? 'First player with the correct code wins.' : draft.winnerRule.trim(),
+        p_ends_at: new Date(endsAt).toISOString(), p_hunt_code: draft.kind === 'treasure' ? draft.huntCode.trim() : null,
+        p_type_label: draft.type.trim(),
       });
       if (error) { notify(friendlyServerError(error.message), 'sad'); return; }
       let perkFailure = false;
       for (const perk of requestedPerks) {
-        const result = await supabase.rpc('set_quest_perk', { p_challenge_id: String(challengeId), p_business_id: businessId, p_tier: perk.tier, p_title: perk.title.trim(), p_terms: perk.terms.trim(), p_max_claims: perk.tier === 'winner' ? winners : 500, p_valid_days: Number(perk.days) });
-        if (result.error) { perkFailure = true; notify(`Quest submitted, but a perk could not be saved: ${friendlyPerkError(result.error.message)} Open My Quests to retry while it is pending.`, 'sad'); }
+        const result = await supabase.rpc('set_quest_perk', { p_challenge_id: String(challengeId), p_business_id: businessId, p_tier: perk.tier, p_title: perk.title.trim(), p_terms: perk.terms.trim(), p_max_claims: perk.tier === 'winner' ? winners : playerLimit, p_valid_days: Number(perk.days) });
+        if (result.error) { perkFailure = true; notify(`Quest submitted, but a coupon could not be saved: ${friendlyPerkError(result.error.message)} Open My Quests to retry while it is pending.`, 'sad'); }
       }
       setDraftPoint(null);
-      setDraft({ title: '', type: 'Treasure hunt', reward: '', rewardKind: 'none', huntCode: '', start: '', end: '', place: '', min: '2', max: '1', rules: '', winnerRule: '' });
-      setPartnerPerkDraft({ businessId: '', checkinTitle: '', checkinTerms: '', checkinClaims: '500', checkinDays: '7', winnerTitle: '', winnerTerms: '', winnerClaims: '1', winnerDays: '7' });
+      setDraft({ title: '', type: 'Treasure hunt', kind: 'treasure', reward: '', rewardKind: 'none', huntCode: '', start: localDateTimeAfter(10 * 60_000), end: localDateTimeAfter(130 * 60_000), place: '', min: '500', max: '1', rules: '', winnerRule: 'First players with the secret code.' });
+      setPartnerPerkDraft({ businessId, checkinTitle: '', checkinTerms: '', checkinClaims: '500', checkinDays: '7', winnerTitle: '', winnerTerms: '', winnerClaims: '1', winnerDays: '7' });
       await refreshPendingQuests();
       setShopTab('results'); setPanel('shop');
       if (!perkFailure) notify('Quest submitted · Waiting for approval.');
       return;
     }
     notify('Connect the partner app to Supabase before submitting quests.', 'sad');
-  }
-  async function searchCity() {
+  }  async function searchCity() {
     const query = search.trim();
     if (!query) return;
     try {
@@ -682,6 +686,7 @@ function App() {
       if (!isValidPoint(destination) || !label) { notify('Place not found. Try a city or landmark name.'); return; }
       setCenter(destination);
       setPlaceName(label);
+      window.localStorage.setItem('dropquest-last-search', JSON.stringify({ point: destination, label }));
       setHasLocation(true);
       mapRef.current?.flyTo({ center: destination, zoom: 12 });
       notify(`Showing quests near ${label}`);
@@ -695,7 +700,7 @@ function App() {
       setHasLocation(true);
       mapRef.current?.flyTo({ center: point, zoom: 14 });
       void reversePlace(point).then(label => setPlaceName(label || 'Near you')).catch(() => setPlaceName('Near you'));
-    }, () => { setUserPosition(null); setHasLocation(false); notify('Location unavailable — search a city instead'); });
+    }, () => { setUserPosition(null); setHasLocation(false); setPlaceName(readLastSearch()?.label || 'Location unavailable'); notify('Location unavailable. Turn on location or search a place.'); });
   }
 
   function requestCreate() {
@@ -716,13 +721,13 @@ function App() {
       <section className="game">
         <MapPanel
           mapContainer={mapContainer} quests={filteredQuests} search={search} onSearchChange={setSearch} backendLoading={backendLoading} backendError={backendError} onRetry={() => void refreshLiveQuests()}
-          placeName={placeName} pickLocation={pickLocation} onCancelPick={() => setPickLocation(false)}
-          onSelectPlace={(point, label) => { setCenter(point); setPlaceName(label); setHasLocation(true); setSearch(label); mapRef.current?.flyTo({ center: point, zoom: 12 }); }}
+          placeName={placeName} hasLocation={hasLocation} pickLocation={pickLocation} onCancelPick={() => setPickLocation(false)} onCreate={requestCreate}
+          onSelectPlace={(point, label) => { setCenter(point); setPlaceName(label); setHasLocation(true); setSearch(label); window.localStorage.setItem('dropquest-last-search', JSON.stringify({ point, label })); mapRef.current?.flyTo({ center: point, zoom: 12 }); }}
           onSearch={searchCity} onLocate={locateMe}
         />
         <QuestBoard quests={filteredQuests} isAdmin={isAdmin} user={user} now={clockNow} center={center} selectedQuestId={selectedQuest?.id} onCreate={requestCreate} onQuest={quest => { setSelectedQuest(quest); setPanel('quest'); }} onTips={() => notify('Pip: Open a quest to see the shop, task and coupon.')} onAdmin={() => setPanel('admin')} />
       </section>
-      <BottomNav user={user} hasShop={partnerBusinesses.some(shop => shop.status === 'active')} isAdmin={isAdmin} onMap={() => setPanel('')} onCoupons={() => user ? setPanel('coupons') : setPanel('login')} onBusiness={() => setPanel(partnerBusinesses.some(shop => shop.status === 'active') ? 'shop' : 'partner')} onAlerts={() => setPanel('alerts')} onAdmin={() => setPanel('admin')} alertCount={alerts.length}/>
+      <BottomNav user={user} hasShop={partnerBusinesses.some(shop => shop.status === 'active')} isAdmin={isAdmin} onMap={() => setPanel('')} onCoupons={() => user ? setPanel('coupons') : setPanel('login')} onAccount={() => setPanel(user ? 'profile' : 'login')} onBusiness={() => setPanel(partnerBusinesses.some(shop => shop.status === 'active') ? 'shop' : 'partner')} onAlerts={() => setPanel('alerts')} onAdmin={() => setPanel('admin')} alertCount={alerts.length}/>
       {panel && (
         <div className="overlay" onMouseDown={event => { if (event.target === event.currentTarget) setPanel(''); }}>
           <section className={`modal ${panel === 'quest' ? 'quest-modal' : ''}`}>
@@ -730,7 +735,7 @@ function App() {
             {panel === 'quest' && selectedQuest && <QuestDetails quest={selectedQuest} user={user} userId={userId} now={clockNow} onJoin={() => joinQuest(selectedQuest)} onPlay={() => setPanel('play')} onReport={() => setPanel('report')} onJudge={() => setPanel('judge')} />}
             {panel === 'login' && <LoginPanel backendEnabled={Boolean(supabase)} onLogin={async (name, email, birthDate) => {
               if (supabase) {
-                const { error } = await supabase.auth.signInWithOtp({ email, options: { data: { display_name: name, birth_date: birthDate }, emailRedirectTo: selectedQuest ? `${window.location.origin}/?quest=${encodeURIComponent(selectedQuest.id)}` : window.location.origin } });
+                const { error } = await supabase.auth.signInWithOtp({ email, options: { data: { display_name: name, birth_date: birthDate }, emailRedirectTo: window.location.origin } });
                 if (error) { notify(friendlyServerError(error.message), 'sad'); return; }
                 setPanel(''); notify('Check your email for a secure sign-in link.');
               } else {
@@ -744,7 +749,8 @@ function App() {
               }
               const perkMessage = await earnedPerkMessage(selectedQuest);
               if (selectedQuest.winnersFound !== undefined && selectedQuest.winnerLimit !== undefined && selectedQuest.winnersFound >= selectedQuest.winnerLimit) { setPanel('coupons'); notify(perkMessage || 'Check-in verified. All winners are found; your discount is in My Coupons.', perkMessage ? 'point' : 'happy'); return; }
-              setPanel(selectedQuest.creative ? 'upload' : 'code'); notify(perkMessage || 'Location verified!', perkMessage ? 'point' : 'happy');
+              if (selectedQuest.kind === 'custom') { await refreshLiveQuests(); setPanel('coupons'); notify(perkMessage || 'Pip: “You’re checked in. The shop can choose from players who came.”', perkMessage ? 'point' : 'happy'); return; }
+              setPanel(selectedQuest.kind === 'photo' ? 'upload' : 'code'); notify(perkMessage || 'Location verified!', perkMessage ? 'point' : 'happy');
             }} onBack={() => setPanel('quest')} notify={notify} />}
             {panel === 'code' && selectedQuest && <CodePanel challengeId={selectedQuest.id} expectedCode={selectedQuest.demoCode} onWrong={() => notify('Pip: “That code doesn’t match. Check the clue and try again.”', 'sad')} onComplete={async winner => {
               if (supabase) await refreshLiveQuests();
@@ -765,7 +771,7 @@ function App() {
               }
               setPanel('coupons'); notify('Pip: “Your entry is sent to the host for judging. Check My Coupons for any check-in perk.”', 'point');
             }} />}
-            {panel === 'result' && <MyCouponsPanel client={supabase}/>}
+            {panel === 'result' && <MyCouponsPanel client={supabase} quests={quests} displayName={user}/>}
             {panel === 'report' && selectedQuest && <ReportPanel quest={selectedQuest} onCancel={() => setPanel('quest')} onSubmit={submitReport} />}
             {panel === 'judge' && selectedQuest && <JudgePanel quest={selectedQuest} isAdmin={isAdmin && selectedQuest.endsAt !== undefined && clockNow >= selectedQuest.endsAt + 24 * 60 * 60_000} onPick={(winnerId, reason) => selectCreativeWinner(winnerId, reason, isAdmin && selectedQuest.endsAt !== undefined && clockNow >= selectedQuest.endsAt + 24 * 60 * 60_000)} />}
             {panel === 'alerts' && <AlertsPanel alerts={alerts} quests={quests} onOpen={async alert => {
@@ -777,7 +783,7 @@ function App() {
             {panel === 'profile' && <AccountPanel user={user} onSignOut={async () => { if (supabase) await supabase.auth.signOut(); setUser(''); setUserId(null); setPartnerBusinesses([]); setPanel(''); }} />}
             {panel === 'partner' && <PartnerRequestPanel client={supabase} signedIn={Boolean(userId || (!supabase && user))} onSignIn={() => setPanel('login')}/>}
             {panel === 'shop' && <MyShopHub tab={shopTab} onTab={setShopTab} client={supabase} draft={draft} onDraft={value => setDraft(current => ({...current,...value}))} perkValues={partnerPerkDraft} onPerkDraft={value => setPartnerPerkDraft(current => ({...current,...value}))} onPickLocation={() => {setPanel('');setPickLocation(true);}} onCreate={createQuest} businesses={partnerBusinesses} onReview={id => {const item=quests.find(q=>q.id===id);if(item){setSelectedQuest(item);setPanel('judge');}}} />}
-            {panel === 'coupons' && <MyCouponsPanel client={supabase}/>}
+            {panel === 'coupons' && <MyCouponsPanel client={supabase} quests={quests} displayName={user}/>}
             {panel === 'admin' && isAdmin && <><AdminPanel quests={quests} onReviewWinner={id => { const quest = quests.find(item => item.id === id); if (quest) { setSelectedQuest(quest); setPanel('judge'); } }} onApprove={async id => {
               if (supabase) { const { error } = await supabase.rpc('approve_challenge', { p_challenge_id: id, p_approve: true }); if (error) { notify(friendlyServerError(error.message), 'sad'); return; } await refreshLiveQuests(); await refreshPendingQuests(); }
               else updateQuest(id, quest => ({ ...quest, status: 'open' }));
@@ -809,16 +815,16 @@ function Header({ user, hasShop, onPartner, onAccount }: { user: string; hasShop
   return <header className="top"><div className="brand"><span className="brand-icon">✦</span><span>DROP<span className="orange">QUEST</span></span><small>QUESTS AT REAL SHOPS · PLAY FREE</small></div><div className="title-plate">QUEST CONTROL</div><div className="top-actions"><button className="partner-head-link" onClick={onPartner}>{hasShop ? 'MY SHOP' : 'FOR BUSINESSES'}</button>{user && <button className="coupons-head-link" onClick={onAccount}>MY COUPONS</button>}<button className="avatar" onClick={onAccount}>{user ? user.slice(0, 1).toUpperCase() : '♙'}</button></div></header>;
 }
 
-function MapPanel({ mapContainer, quests, search, placeName, backendLoading, backendError, onRetry, pickLocation, onCancelPick, onSearchChange, onSearch, onLocate, onSelectPlace }: {
-  mapContainer: RefObject<HTMLDivElement | null>; quests: Quest[]; search: string; placeName: string;
+function MapPanel({ mapContainer, quests, search, placeName, hasLocation, backendLoading, backendError, onRetry, pickLocation, onCancelPick, onCreate, onSearchChange, onSearch, onLocate, onSelectPlace }: {
+  mapContainer: RefObject<HTMLDivElement | null>; quests: Quest[]; search: string; placeName: string; hasLocation: boolean;
   backendLoading: boolean; backendError: string; onRetry: () => void;
-  pickLocation: boolean; onCancelPick: () => void; onSearchChange: (value: string) => void; onSearch: () => void; onLocate: () => void;
+  pickLocation: boolean; onCancelPick: () => void; onCreate: () => void; onSearchChange: (value: string) => void; onSearch: () => void; onLocate: () => void;
   onSelectPlace: (point: [number, number], label: string) => void;
 }) {
   const [suggestions, setSuggestions] = useState<Array<{ label: string; point: [number, number] }>>([]);
   const [muted, setMuted] = useState('');
   useEffect(() => { const query = search.trim(); if (query.length < 2 || query === muted) { setSuggestions([]); return; } let active = true; const timer = window.setTimeout(async () => { try { const url = new URL('https://photon.komoot.io/api/'); url.searchParams.set('q', query); url.searchParams.set('limit', '5'); const result = await photon(url); if (active) setSuggestions((result.features || []).flatMap(f => { const point=f.geometry?.coordinates; const label=f.properties ? featureLabel(f.properties) : ''; return point && label ? [{point,label}] : []; })); } catch { if (active) setSuggestions([]); } }, 450); return () => { active=false; window.clearTimeout(timer); }; }, [search, muted]);
-  return <div className={`map-wrap ${pickLocation ? 'is-picking' : ''}`}><div className="map" ref={mapContainer}/><div className="map-shade"/><div className="map-hud"><div className="search-stack"><div className="searchbar"><span>⌕</span><input aria-label="Search city or place" placeholder="Search city or place" value={search} onChange={e=>onSearchChange(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onSearch();}}}/><button onClick={onSearch}>GO</button><button type="button" onClick={onLocate} aria-label="Locate me">◎</button></div>{suggestions.length>0&&<div className="suggestions">{suggestions.map((item,index)=><button key={`${item.label}-${index}`} onClick={()=>{setMuted(item.label);setSuggestions([]);onSelectPlace(item.point,item.label);}}>{item.label}</button>)}</div>}</div><small className="map-place">{placeName}</small></div>{pickLocation&&<div className="pick-banner">TAP THE MAP TO PLACE QUEST PIN <button onClick={onCancelPick}>CANCEL</button></div>}{quests.length===0&&<div className="map-empty"><Pip pose="point"/><div><b>{backendLoading?'Loading quests…':backendError?'Quests are unavailable right now.':'No quests here yet. Ask a shop to host the first one!'}</b>{backendError&&<button className="primary" onClick={onRetry}>TRY AGAIN</button>}</div></div>}</div>;
+  return <div className={`map-wrap ${pickLocation ? 'is-picking' : ''}`}><div className="map" ref={mapContainer}/><div className="map-shade"/><div className="map-hud"><div className="search-stack"><div className="searchbar"><span>⌕</span><input aria-label="Search city or place" placeholder="Search city or place" value={search} onChange={e=>onSearchChange(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();onSearch();}}}/><button onClick={onSearch}>GO</button><button type="button" onClick={onLocate} aria-label="Locate me">⌖</button></div>{suggestions.length>0&&<div className="suggestions">{suggestions.map((item,index)=><button key={`${item.label}-${index}`} onClick={()=>{setMuted(item.label);setSuggestions([]);onSelectPlace(item.point,item.label);}}>{item.label}</button>)}</div>}</div><small className="map-place">{placeName}</small>{!hasLocation && <div className="location-help"><button type="button" className="plain" onClick={onLocate}>TURN ON LOCATION</button><small>Allow location in your browser, or search for a place.</small></div>}</div>{pickLocation&&<div className="pick-banner">TAP THE MAP TO PLACE QUEST PIN <button onClick={onCancelPick}>CANCEL</button></div>}{quests.length===0&&<div className="map-empty"><Pip pose="point"/><div><b>{backendLoading?'Loading quests…':backendError?'Quests are unavailable right now.':'No quests here yet. Host the first one!'}</b>{backendError&&<button className="primary" onClick={onRetry}>TRY AGAIN</button>}{!backendLoading&&!backendError&&<button className="primary" onClick={onCreate}>FOR BUSINESSES</button>}</div></div>}</div>;
 }
 
 function QuestBoard({ quests, isAdmin, user, now, center, selectedQuestId, onCreate, onQuest, onTips, onAdmin }: { quests: Quest[]; isAdmin: boolean; user: string; now: number; center: [number, number]; selectedQuestId?: string; onCreate: () => void; onQuest: (quest: Quest) => void; onTips: () => void; onAdmin: () => void }) {
@@ -827,7 +833,7 @@ function QuestBoard({ quests, isAdmin, user, now, center, selectedQuestId, onCre
   const expanded = sheetHeight !== 'closed';
   return <aside className={`side quest-sheet ${sheetHeight}`}>
     <div className="quest-sheet-actions"><button className="sheet-toggle" onClick={() => setSheetHeight(value => value === 'closed' ? 'peek' : value === 'peek' ? 'open' : 'closed')} aria-expanded={expanded}><span className="sheet-grip"/><b>{expanded ? 'NEARBY QUESTS' : `⚑ ${visible.length} QUEST${visible.length === 1 ? '' : 'S'} NEARBY`}</b><span>{sheetHeight === 'open' ? 'COLLAPSE −' : sheetHeight === 'peek' ? 'EXPAND ↑' : 'OPEN QUEST LIST ↑'}</span></button></div>
-    {expanded && <><div className="quest-list">{visible.map(quest => { const shop = quest.perks?.find(perk => perk.tier === 'winner'); const checkin = quest.perks?.find(perk => perk.tier === 'checkin'); return <article key={quest.id} className={`quest-row ${quest.id === selectedQuestId ? 'selected' : ''}`}><button className="quest-open" onClick={() => onQuest(quest)}><span className={`row-icon ${quest.status}`}>{quest.status === 'open' ? '⚑' : 'ϟ'}</span><span className="row-copy"><b>{quest.title}</b><small>⌖ {shop?.business_name || quest.place} · {quest.place} · {distanceKm(center, [quest.lng, quest.lat]).toFixed(1)} km</small><small>◷ {countdown(quest, now)} · {quest.playerCount || 0}/{quest.max} joined · minimum {quest.min}</small><small>Winner gets: {shop?.title || quest.reward}{checkin ? ` · Check-in: ${checkin.title}` : ''}</small>{quest.winnersFound !== undefined && <small>{quest.winnersFound}/{quest.winnerLimit || 1} winners · {quest.status === 'live' ? 'Live' : 'Before start'}</small>}</span></button></article>; })}</div>{visible.length === 0 && <div className="board-empty"><Pip pose="point"/><b>No quests here yet. Ask a shop to partner with us and run the first one.</b><button className="primary" onClick={onCreate}>FOR BUSINESSES</button></div>}<div className="pip-tip"><Pip/><div><b>PIP’S TIP</b><p>Open a quest to see the shop, task and coupon.</p></div><button aria-label="Pip tips" onClick={onTips}>›</button></div><div className="board-foot">{isAdmin && <button onClick={onAdmin}>SCOUT HQ ↗</button>}</div></>}
+    {expanded && <><div className="quest-list">{visible.map(quest => { const shop = quest.perks?.find(perk => perk.tier === 'winner'); const checkin = quest.perks?.find(perk => perk.tier === 'checkin'); return <article key={quest.id} className={`quest-row ${quest.id === selectedQuestId ? 'selected' : ''}`}><button className="quest-open" onClick={() => onQuest(quest)}><span className={`row-icon ${quest.status}`}>{quest.status === 'open' ? '⚑' : 'ϟ'}</span><span className="row-copy"><small className="quest-type-label">{quest.type}</small><b>{quest.title}</b><small>⌖ {shop?.business_name || quest.place} · {quest.place} · {distanceKm(center, [quest.lng, quest.lat]).toFixed(1)} km</small><small>◷ {countdown(quest, now)} · {quest.playerCount || 0}/{quest.max} joined · minimum {quest.min}</small><small>Winner gets: {shop?.title || quest.reward}{checkin ? ` · Check-in: ${checkin.title}` : ''}</small>{quest.winnersFound !== undefined && <small>{quest.winnersFound}/{quest.winnerLimit || 1} winners · {quest.status === 'live' ? 'Live' : 'Before start'}</small>}</span></button></article>; })}</div><div className="pip-tip"><Pip/><div><b>PIP’S TIP</b><p>Open a quest to see the shop, task and coupon.</p></div><button aria-label="Pip tips" onClick={onTips}>›</button></div><div className="board-foot">{isAdmin && <button className="scout-hq-button" onClick={onAdmin}>SCOUT HQ</button>}</div></>}
   </aside>;
 }
 
@@ -849,7 +855,8 @@ function QuestDetails({ quest, user, userId, now, onJoin, onPlay, onReport, onJu
   const winnerCoupon = winnerPerk?.title || 'Winner coupon';
   const shopName = winnerPerk?.business_name || quest.place;
   const canPlay = quest.endsAt !== undefined && quest.endsAt > now && ['open','live'].includes(quest.status) && (quest.playerCount || 0) < quest.max;
-  return <><div className="eyebrow">{quest.type.toUpperCase()} · {quest.status.toUpperCase()}</div><h2>{quest.title}</h2><div className="quest-meta"><b>{shopName}</b><span>{winnerPerk?.business_address || quest.place}</span><span>◷ Starts {quest.start}</span><span>Ends {quest.endsAt ? new Date(quest.endsAt).toLocaleString() : 'At the listed quest time'}</span><span>{quest.playerCount || 0}/{quest.max} joined · minimum {quest.min} · {countdown(quest, now)}</span></div><h3>WHAT TO DO</h3><p>{quest.rules}</p>{quest.winnerRule && <p><b>Judging rule:</b> {quest.winnerRule}</p>}<a className="plain direction-link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${quest.lat},${quest.lng}`}>DIRECTIONS ↗</a><div className="reward-banner"><span>{quest.winnerLimit || 1} WINNER{quest.winnerLimit === 1 ? '' : 'S'} GET:</span><b>{winnerCoupon}</b></div>{quest.perks?.filter(perk => perk.tier === 'checkin').map(perk => <p key={perk.tier}><b>Everyone who checks in gets:</b> {perk.title}</p>)}{quest.winnerLimit && quest.winnersFound !== undefined && <p>{quest.winnersFound}/{quest.winnerLimit} winners found</p>}{quest.winnersFound !== undefined && quest.winnerLimit && quest.winnersFound >= quest.winnerLimit && quest.endsAt && quest.endsAt > now && <div className="perk-note">All winners found. Check in and still get the discount.</div>}{quest.hasWinner && <div className="winner-result"><b>WINNER · {quest.winnerName || 'Selected player'}</b><span>{quest.winnerReason}</span></div>}{canCheckIn ? <button className="primary full" onClick={onPlay}>I’M HERE →</button> : <button className="primary full" disabled={isHost || (!isJoined && !canPlay) || isJoined} onClick={isHost ? undefined : isJoined ? onPlay : onJoin}>{isHost ? 'YOUR QUEST' : isJoined ? `JOINED · ${countdown(quest, now)}` : quest.endsAt && quest.endsAt <= now ? 'QUEST ENDED' : quest.status === 'ended' ? 'QUEST ENDED' : 'PLAY FREE →'}</button>}{user && quest.hostId !== userId && <button className="plain report-link" onClick={onReport}>Report this quest</button>}{isHost && quest.creative && quest.status === 'ended' && !quest.hasWinner && <button className="primary full" onClick={onJudge}>CHOOSE WINNER</button>}</>;
+  const canHostPick = quest.kind === 'custom' ? quest.startsAt <= now && (!quest.endsAt || now <= quest.endsAt + 24 * 60 * 60_000) : quest.kind === 'photo' && quest.status === 'ended';
+  return <><div className="eyebrow">{quest.type.toUpperCase()} · {quest.status.toUpperCase()}</div><h2>{quest.title}</h2><div className="quest-meta"><b>{shopName}</b><span>{winnerPerk?.business_address || quest.place}</span><span>◷ Starts {quest.start}</span><span>Ends {quest.endsAt ? new Date(quest.endsAt).toLocaleString() : 'At the listed quest time'}</span><span>{quest.playerCount || 0}/{quest.max} joined · minimum {quest.min} · {countdown(quest, now)}</span></div><h3>WHAT TO DO</h3><p>{quest.rules}</p>{quest.winnerRule && <p><b>Judging rule:</b> {quest.winnerRule}</p>}<a className="plain direction-link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${quest.lat},${quest.lng}`}>DIRECTIONS ↗</a><div className="reward-banner"><span>{quest.winnerLimit || 1} WINNER{quest.winnerLimit === 1 ? '' : 'S'} GET:</span><b>{winnerCoupon}</b></div>{quest.perks?.filter(perk => perk.tier === 'checkin').map(perk => <p key={perk.tier}><b>Everyone who checks in gets:</b> {perk.title}</p>)}{quest.winnerLimit && quest.winnersFound !== undefined && <p>{quest.winnersFound}/{quest.winnerLimit} winners found</p>}{quest.winnersFound !== undefined && quest.winnerLimit && quest.winnersFound >= quest.winnerLimit && quest.endsAt && quest.endsAt > now && <div className="perk-note">All winners found. Check in and still get the discount.</div>}{quest.hasWinner && <div className="winner-result"><b>WINNER · {quest.winnerName || 'Selected player'}</b><span>{quest.winnerReason}</span></div>}{canCheckIn ? <button className="primary full" onClick={onPlay}>I’M HERE →</button> : <button className="primary full" disabled={isHost || (!isJoined && !canPlay) || isJoined} onClick={isHost ? undefined : isJoined ? onPlay : onJoin}>{isHost ? 'YOUR QUEST' : isJoined ? `JOINED · ${countdown(quest, now)}` : quest.endsAt && quest.endsAt <= now ? 'QUEST ENDED' : quest.status === 'ended' ? 'QUEST ENDED' : 'PLAY FREE →'}</button>}{user && quest.hostId !== userId && <button className="plain report-link" onClick={onReport}>Report this quest</button>}{isHost && canHostPick && !quest.hasWinner && <button className="primary full" onClick={onJudge}>CHOOSE WINNER</button>}</>;
 }
 
 function LoginPanel({ backendEnabled, onLogin }: { backendEnabled: boolean; onLogin: (name: string, email: string, birthDate: string) => void }) {
@@ -857,12 +864,26 @@ function LoginPanel({ backendEnabled, onLogin }: { backendEnabled: boolean; onLo
 }
 
 function CreatePanel({ draft, onDraft, businesses, perkValues, onPerkDraft, onPickLocation, onSubmit }: { draft: QuestDraft; onDraft: (value: Partial<QuestDraft>) => void; businesses: PartnerBusiness[]; perkValues: PartnerPerkDraft; onPerkDraft: (value: Partial<PartnerPerkDraft>) => void; onPickLocation: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  const treasure = draft.type.toLowerCase().includes('treasure');
-  const startDefault = draft.start || localDateTimeAfter(10 * 60_000);
+  const treasure = draft.kind === 'treasure';
   const minStart = new Date(Date.now() + 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  return <><div className="eyebrow">MY SHOP · NEW QUEST</div><h2>Create a quest</h2><p>Players always join free. Both the winner coupon and check-in coupon are required for approval.</p><form onSubmit={onSubmit}><label>Quest name</label><input required minLength={4} maxLength={100} value={draft.title} onChange={e => onDraft({title:e.target.value})}/><label>Quest type</label><select value={draft.type} onChange={e => onDraft({type:e.target.value})}><option>Treasure hunt</option><option>Photo quest</option><option>Creative challenge</option></select><label>What players must do</label><textarea required minLength={10} rows={3} value={draft.rules} onChange={e => onDraft({rules:e.target.value})}/><div className="two"><div><label>Start</label><input required type="datetime-local" min={minStart} value={startDefault} onChange={e => onDraft({start:e.target.value})}/></div><div><label>End</label><input required type="datetime-local" min={draft.start || minStart} value={draft.end} onChange={e => onDraft({end:e.target.value})}/></div></div><label>Shop / quest location</label><div className="place-picker"><input required value={draft.place} onChange={e => onDraft({place:e.target.value})} placeholder="Shop address or public place"/><button type="button" className="plain" onClick={onPickLocation}>PICK ON MAP</button></div>{treasure ? <><label>Secret code</label><input required minLength={4} maxLength={60} autoComplete="new-password" value={draft.huntCode} onChange={e => onDraft({huntCode:e.target.value})}/></> : <><label>Judging rule</label><textarea required minLength={8} rows={2} value={draft.winnerRule} onChange={e => onDraft({winnerRule:e.target.value})} placeholder="How should the winner be chosen?"/></>}<label>Partner shop</label><select required value={perkValues.businessId || businesses.find(shop => shop.status === 'active')?.id || ''} onChange={e => onPerkDraft({businessId:e.target.value})}><option value="">Choose an active shop</option>{businesses.filter(shop=>shop.status==='active').map(shop=><option key={shop.id} value={shop.id}>{shop.name} · {shop.address}</option>)}</select><label>Number of winners (1–20)</label><input required type="number" min="1" max="20" value={draft.max} onChange={e=>onDraft({max:e.target.value})}/><label>Winner coupon · required</label><input required minLength={3} maxLength={80} value={perkValues.winnerTitle} onChange={e => onPerkDraft({winnerTitle:e.target.value})} placeholder="e.g. Free pastry"/><label>Winner coupon terms · optional</label><textarea maxLength={500} value={perkValues.winnerTerms} onChange={e=>onPerkDraft({winnerTerms:e.target.value})}/><label>Discount coupon for everyone who checks in · required</label><input required minLength={3} maxLength={80} value={perkValues.checkinTitle} onChange={e => onPerkDraft({checkinTitle:e.target.value})} placeholder="e.g. 10% off today"/><label>Discount terms · optional</label><textarea maxLength={500} value={perkValues.checkinTerms} onChange={e=>onPerkDraft({checkinTerms:e.target.value})}/><button className="primary full">SUBMIT QUEST FOR APPROVAL</button></form></>;
+  const defaults: Record<QuestDraft['kind'], string> = { treasure: 'First players with the secret code.', photo: 'Shop picks from photo/video uploads.', custom: 'Shop picks from people who came.' };
+  return <><div className="eyebrow">MY SHOP · NEW QUEST</div><h2>Create a quest</h2><p>Players always join free. A winner coupon is required; a check-in coupon is optional.</p><form onSubmit={onSubmit}>
+    <label>Quest name</label><input required minLength={4} maxLength={100} value={draft.title} onChange={e => onDraft({title:e.target.value})}/>
+    <label>Quest type name · 3–40 characters</label><input required minLength={3} maxLength={40} value={draft.type} onChange={e => onDraft({type:e.target.value})}/>
+    <label>How are winners chosen?</label><select value={draft.kind} onChange={e => { const kind=e.target.value as QuestDraft['kind']; onDraft({kind,winnerRule:defaults[kind]}); }}><option value="treasure">First players with the secret code</option><option value="photo">Shop picks from photo/video uploads</option><option value="custom">Shop picks from people who came</option></select>
+    <label>What players must do · 10–3000 characters</label><textarea required minLength={10} maxLength={3000} rows={3} value={draft.rules} onChange={e => onDraft({rules:e.target.value})}/>
+    {!treasure && <><label>How winners are chosen · 8–1000 characters</label><textarea required minLength={8} maxLength={1000} rows={3} value={draft.winnerRule} onChange={e => onDraft({winnerRule:e.target.value})}/></>}
+    <div className="two"><div><label>Start</label><input required type="datetime-local" min={minStart} value={draft.start} onChange={e => onDraft({start:e.target.value})}/></div><div><label>End</label><input required type="datetime-local" min={draft.start || minStart} value={draft.end} onChange={e => onDraft({end:e.target.value})}/></div></div>
+    <label>Shop / quest location</label><div className="place-picker"><input required value={draft.place} onChange={e => onDraft({place:e.target.value})} placeholder="Shop address or public place"/><button type="button" className="plain" onClick={onPickLocation}>PICK ON MAP</button></div>
+    {treasure && <><label>Secret code · at least 4 characters</label><input required minLength={4} maxLength={60} autoComplete="new-password" value={draft.huntCode} onChange={e => onDraft({huntCode:e.target.value})}/></>}
+    <label>Number of winners · 1–100</label><input required type="number" min="1" max="100" value={draft.max} onChange={e=>onDraft({max:e.target.value})}/>
+    <label>Player limit · 2–500</label><input required type="number" min="2" max="500" value={draft.min} onChange={e=>onDraft({min:e.target.value})}/>
+    <label>Coupon validity in days · 1–90</label><input required type="number" min="1" max="90" value={perkValues.winnerDays} onChange={e=>onPerkDraft({winnerDays:e.target.value,checkinDays:e.target.value})}/>
+    <label>Winner coupon · required · title 3–80 characters</label><input required minLength={3} maxLength={80} value={perkValues.winnerTitle} onChange={e => onPerkDraft({winnerTitle:e.target.value})} placeholder="e.g. Free pastry"/><label>Winner coupon terms · up to 500 characters</label><textarea maxLength={500} value={perkValues.winnerTerms} onChange={e=>onPerkDraft({winnerTerms:e.target.value})}/>
+    <label>Coupon for everyone who checks in · optional · title 3–80 characters</label><input minLength={3} maxLength={80} value={perkValues.checkinTitle} onChange={e => onPerkDraft({checkinTitle:e.target.value})} placeholder="e.g. 10% off today"/><label>Check-in coupon terms · up to 500 characters</label><textarea maxLength={500} value={perkValues.checkinTerms} onChange={e=>onPerkDraft({checkinTerms:e.target.value})}/>
+    <label>Partner shop</label><select required value={perkValues.businessId || businesses.find(shop => shop.status === 'active')?.id || ''} onChange={e => onPerkDraft({businessId:e.target.value})}><option value="">Choose an active shop</option>{businesses.filter(shop=>shop.status==='active').map(shop=><option key={shop.id} value={shop.id}>{shop.name} · {shop.address}</option>)}</select>
+    <button className="primary full">SUBMIT QUEST FOR APPROVAL</button></form></>;
 }
-
 function CheckInPanel({ quest, onVerified, onBack, notify }: { quest: Quest; onVerified: (point: [number, number]) => void; onBack: () => void; notify: (message: string) => void }) {
   return <><div className="eyebrow">FIELD CHECK-IN · {quest.type.toUpperCase()}</div><h2>At the quest spot?</h2><p>Check in within 100 metres of this public location. The server validates the coordinates.</p><button className="primary full" onClick={() => requestCurrentPosition(point => {
     if (!supabase) {
@@ -901,13 +922,17 @@ function ReportPanel({ quest, onCancel, onSubmit }: { quest: Quest; onCancel: ()
 }
 
 function JudgePanel({ quest, isAdmin, onPick }: { quest: Quest; isAdmin: boolean; onPick: (userId: string, reason: string) => Promise<boolean> }) {
-  const [entries, setEntries] = useState<Array<{ user_id: string; display_name: string; url: string; mime: string }>>([]);
+  const [entries, setEntries] = useState<Array<{ user_id: string; display_name: string; url: string; mime: string; checked_in_order?: number; is_winner?: boolean }>>([]);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     if (!supabase) { setError('Creative winner selection needs a connected Supabase project.'); return; }
+    if (quest.kind === 'custom') {
+      void supabase.rpc('get_quest_checkins', { p_challenge_id: quest.id }).then(({ data, error: requestError }) => { if (!active) return; if (requestError) setError(friendlyServerError(requestError.message)); else setEntries((data || []).map((row: { user_id: string; display_name: string; checked_in_order: number; is_winner: boolean }) => ({ ...row, url: '', mime: '' }))); });
+      return () => { active = false; };
+    }
     void supabase.rpc('get_quest_submissions', { p_challenge_id: quest.id }).then(async ({ data, error: requestError }) => {
       if (requestError) { if (active) setError(friendlyServerError(requestError.message)); return; }
       const resolved = await Promise.all((data || []).map(async (row: { user_id: string; display_name: string; object_path: string }) => {
@@ -917,16 +942,17 @@ function JudgePanel({ quest, isAdmin, onPick }: { quest: Quest; isAdmin: boolean
       if (active) setEntries(resolved);
     });
     return () => { active = false; };
-  }, [quest.id]);
-  return <><div className="eyebrow">{isAdmin ? 'SCOUT HQ · OVERDUE JUDGING' : 'HOST REVIEW · CREATIVE QUEST'}</div><h2>Choose the winning entry</h2><p><b>Announced criteria:</b> {quest.winnerRule || 'Use the criteria in the mission brief.'}</p><p>{quest.winnersFound || 0}/{quest.winnerLimit || 1} winners selected</p>{error && <p className="form-error">{error}</p>}{entries.length > 0 && <><label className="judge-reason-label">Short reason shown with the winner</label><textarea value={reason} onChange={event => setReason(event.target.value)} minLength={8} maxLength={300} rows={3} placeholder="Explain how the winning entry met the announced criteria."/><small className="fine">8–300 characters. The winner must be a checked-in participant with a submission. Hosts cannot win their own quest.</small></>}{entries.map((entry, index) => <article className="submission-card" key={`${entry.user_id}-${index}`}>{entry.url && (entry.mime === 'video' ? <video src={entry.url} controls preload="metadata"/> : <img src={entry.url} alt={`Entry by ${entry.display_name}`}/>)}<b>{entry.display_name}</b><button className="primary full" disabled={reason.trim().length < 8 || selectedIds.includes(entry.user_id)} onClick={async () => { if (await onPick(entry.user_id, reason.trim())) setSelectedIds(current => [...current, entry.user_id]); }}>{selectedIds.includes(entry.user_id) ? 'WINNER SELECTED' : 'SELECT THIS WINNER'}</button></article>)}{!entries.length && !error && <p>No entries yet.</p>}</>;
+  }, [quest.id, quest.kind]);
+  const canPick = quest.kind === 'custom' || quest.endsAt !== undefined && Date.now() >= quest.endsAt;
+  return <><div className="eyebrow">{isAdmin ? 'SCOUT HQ · OVERDUE JUDGING' : 'HOST REVIEW · QUEST'}</div><h2>Choose the winning entry</h2><p><b>Announced criteria:</b> {quest.winnerRule || 'First player with the correct code wins.'}</p><p>{quest.winnersFound || 0}/{quest.winnerLimit || 1} winners selected</p>{error && <p className="form-error">{error}</p>}{entries.length > 0 && canPick && <><label className="judge-reason-label">Short reason shown with the winner</label><textarea value={reason} onChange={event => setReason(event.target.value)} minLength={8} maxLength={300} rows={3} placeholder="Explain how the winner met the announced criteria."/><small className="fine">8–300 characters. Hosts cannot win their own quest.</small></>}{entries.map((entry, index) => <article className="submission-card" key={`${entry.user_id}-${index}`}>{entry.url && (entry.mime === 'video' ? <video src={entry.url} controls preload="metadata"/> : <img src={entry.url} alt={`Entry by ${entry.display_name}`}/>)}<b>{entry.display_name}{entry.checked_in_order ? ` · checked in #${entry.checked_in_order}` : ''}</b>{entry.is_winner ? <em>WINNER SELECTED</em> : canPick ? <button className="primary full" disabled={reason.trim().length < 8 || selectedIds.includes(entry.user_id) || (quest.winnersFound || 0) + selectedIds.length >= (quest.winnerLimit || 1)} onClick={async () => { if (await onPick(entry.user_id, reason.trim())) setSelectedIds(current => [...current, entry.user_id]); }}>{selectedIds.includes(entry.user_id) ? 'WINNER SELECTED' : 'SELECT THIS WINNER'}</button> : <small>Winner selection opens after the quest ends.</small>}</article>)}{!entries.length && !error && <p>{quest.kind === 'custom' ? 'No checked-in players yet.' : 'No entries yet.'}</p>}</>;
 }
 
 function AlertsPanel({ alerts, quests, enabled, onOpen, onToggleNearby }: { alerts: Array<{ id: string; challenge_id: string | null; kind: string; created_at: string }>; quests: Quest[]; enabled: boolean; onOpen: (alert: { id: string; challenge_id: string | null; kind: string; created_at: string }) => void; onToggleNearby: () => void }) {
   return <><div className="eyebrow">SCOUT MAIL · IN APP</div><h2>Nearby quest alerts</h2><p>Turn on an optional 3 km alert area while DropQuest is open. Location sharing can be turned off here at any time.</p><button className="primary full" onClick={onToggleNearby}>{enabled ? 'TURN OFF NEARBY ALERTS' : 'TURN ON NEARBY ALERTS'}</button>{alerts.length ? alerts.map(alert => <button className="alert-row" key={alert.id} onClick={() => onOpen(alert)}><b>{alert.kind === 'quest_won' ? 'A winner was declared' : alert.kind === 'quest_cancelled' ? 'Quest cancelled' : alert.kind === 'quest_live' ? 'Quest is live' : alert.kind === 'nearby_quest' ? 'A new quest is nearby' : 'Quest update'}</b><span>{quests.find(quest => quest.id === alert.challenge_id)?.title || 'Tap to view quest'}</span><small>{new Date(alert.created_at).toLocaleString()}</small></button>) : <p>No new alerts. You can check the map whenever it suits you.</p>}</>;
 }
 
-function BottomNav({ user, hasShop, isAdmin, alertCount, onMap, onCoupons, onBusiness, onAlerts, onAdmin }: { user: string; hasShop: boolean; isAdmin: boolean; alertCount: number; onMap: () => void; onCoupons: () => void; onBusiness: () => void; onAlerts: () => void; onAdmin: () => void }) {
-  return <nav className="bottom-nav" aria-label="Main navigation"><button onClick={onMap}>⌖<span>MAP</span></button><button onClick={onCoupons}>▣<span>MY COUPONS</span></button><button onClick={onBusiness}>{hasShop ? '▦' : '＋'}<span>{hasShop ? 'MY SHOP' : 'BUSINESSES'}</span></button>{user && <button onClick={onAlerts}>♧<span>ALERTS{alertCount ? ` · ${alertCount}` : ''}</span></button>}{isAdmin && <button onClick={onAdmin}>⌘<span>SCOUT HQ</span></button>}</nav>;
+function BottomNav({ user, hasShop, isAdmin, alertCount, onMap, onCoupons, onAccount, onBusiness, onAlerts, onAdmin }: { user: string; hasShop: boolean; isAdmin: boolean; alertCount: number; onMap: () => void; onCoupons: () => void; onAccount: () => void; onBusiness: () => void; onAlerts: () => void; onAdmin: () => void }) {
+  return <nav className="bottom-nav" aria-label="Main navigation"><button onClick={onMap}>⌖<span>MAP</span></button><button onClick={onCoupons}>▣<span>MY COUPONS</span></button><button onClick={onBusiness}>{hasShop ? '▦' : '＋'}<span>{hasShop ? 'MY SHOP' : 'BUSINESSES'}</span></button><button onClick={onAccount}>♙<span>{user ? 'PROFILE' : 'SIGN IN'}</span></button>{user && <button onClick={onAlerts}>♧<span>ALERTS{alertCount ? ` · ${alertCount}` : ''}</span></button>}{isAdmin && <button onClick={onAdmin}>⌘<span>SCOUT HQ</span></button>}</nav>;
 }
 
 function AccountPanel({ user, onSignOut }: { user: string; onSignOut: () => void }) { return <><div className="eyebrow">ACCOUNT</div><h2>{user}</h2><p>Your profile is checked for 18+ eligibility by Supabase.</p><button className="primary full" onClick={onSignOut}>SIGN OUT</button></>; }

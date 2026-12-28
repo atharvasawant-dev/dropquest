@@ -207,3 +207,14 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [ ] Playwright saw OpenFreeMap style and vector tile HTTP responses succeed, but MapLibre did not finish loading/render vector features in the headless browser; its captured map canvas stayed blank. Verify the actual map in a normal interactive browser before release.
 - [ ] App quest detail, signed-in coupons, partner tabs/create, admin screens and full quest flow were not captured or tested: the staging account was logged out and the live feed has no active quest to open.
 - [ ] No SQL was run and no deployment was performed. The updated `supabase/schema.sql` is in the worktree for this requested commit and was not applied from this workspace.
+
+## Flexible quest, winner, and coupon pass (requested 2026-12-28)
+- [x] Replaced `supabase/schema.sql` with the supplied schema version already applied to staging. Did not execute SQL or edit the schema logic.
+- [x] Added free-text quest type labels and the `treasure` / `photo` / `custom` chooser; creation passes `p_type_label` last, stores `No reward`/`none`, caps winners to 1–100, defaults the player limit to 500, supports 2–500 players, validates task/rule/coupon text, and attaches winner plus optional check-in coupon perks.
+- [x] Used `get_quest_checkins` and `select_winner` for custom host decisions; added custom player lists to My Quests. Photo quests keep upload judging after quest end; overdue decisions remain routed through Scout HQ.
+- [x] Reworked My Coupons to keep permanent codes private, show joined quest offers as locked, reveal short-lived counter codes with a countdown, and request a new code after expiry. Shop redemption now checks and previews the temporary code before confirmation.
+- [x] Removed the duplicate empty-state message, moved panel content to the top, gave Scout HQ a clear admin button, retained the last searched place, added a location retry/help button, and made mobile sign-in/profile reachable. Fixed hidden mobile overlay errors so Pip's too-far feedback is visible.
+- [x] Playwright with Supabase requests mocked in the test script exercised all three create kinds and their RPC payloads, a custom host winner, player code/coupon flow, counter redemption including an expired code response, a partner request, and Scout HQ business/staff/approval RPCs. `TESTING.md` records passed and incomplete cases.
+- [ ] Quest-full and locked-offer assertions timed out; photo upload/judging, admin overdue custom judging, actual profile controls, and real staging flows were not completed. No real OTP, geolocation permission prompt, RLS, storage, cron, or reward issuance was verified.
+- [ ] Headless checks did not save screenshots or establish that live map tiles render correctly. Manual visual verification in a normal browser remains necessary.
+- [x] `npm run build` and `git diff --check` pass. Vite retains its large MapLibre chunk warning. No SQL or deployment was performed.

@@ -19,9 +19,9 @@ The interface uses a dark glass map shell, amber actions, and Pip's pixel-art gu
 ## What it does
 
 - Players search or locate on a retro-styled map, open a quest, read the shop, task, times and winner coupon, then join for free.
-- Joined players check in at the quest location. Treasure quests validate a secret code on the server; photo and creative quests accept an upload for host judging.
+- Joined players check in at the quest location. Treasure quests validate a secret code on the server; photo quests accept uploads for host judging; custom quests let the shop choose from checked-in players.
 - Winners and eligible check-ins receive one-time coupons in My Coupons.
-- Partner staff can create quests, redeem coupon codes and review results. Treasure winners are decided by the server; hosts select photo and creative winners from eligible submissions.
+- Partner staff can create treasure, photo, or custom quests with a free-text type label, redeem short-lived coupon codes and review results. Treasure winners are decided by the server; hosts select photo winners after the quest ends and custom winners from checked-in players.
 - Non-partner businesses can send a partner request. Scout HQ admins can review requests, manage shops and staff, approve quests, review reports, see billing activity and handle overdue creative winners.
 - Quest cards and the map include short Pip tips. Players can report a quest.
 
@@ -68,6 +68,10 @@ No partner, user, visit, or pricing claims are made here.
 
 These are design properties in the current schema and code. Staging and release verification remain necessary before public launch.
 
+## Testing status
+
+Some browser journeys have been exercised with Playwright while Supabase requests were mocked in the test script. These checks cover UI and RPC payload wiring only; they do not prove staging database behavior. See [TESTING.md](TESTING.md) for the exact checked and unchecked cases.
+
 ## Run locally
 
 Requirements: Node.js 20 or later and npm.
@@ -96,6 +100,6 @@ See [DEPLOY.md](DEPLOY.md) for hosting setup and release checks. Database releas
 
 ## Status
 
-**Work in progress.** The interface and Supabase actions are implemented, and `npm run build` is the current local build check. The complete partner and player flows still need staging verification. Review [PROGRESS.md](PROGRESS.md) for the tested and untested flows. Public launch also needs operational and legal review.
+**Work in progress.** The interface and Supabase actions are implemented, and `npm run build` is the current local build check. Some UI and RPC wiring flows have been exercised with Playwright mocks; real staging behavior and the remaining cases are still unverified. See [TESTING.md](TESTING.md). Review [PROGRESS.md](PROGRESS.md) for the tested and untested flows. Public launch also needs operational and legal review.
 
 The privacy, terms, safety, report and contact pages in `public/` are drafts for owner review.

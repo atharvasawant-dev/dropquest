@@ -248,3 +248,15 @@ body{background:#071126;color:var(--dq-text)}
 @media(max-width:900px){.top-actions{display:none!important}.map-hud{left:14px!important;right:66px!important;width:auto!important;max-width:none!important}.searchbar{grid-template-columns:22px minmax(0,1fr) 42px!important;padding-right:3px!important}.searchbar button:first-of-type{grid-column:3!important}.searchbar button:last-child{position:fixed!important;top:68px!important;right:14px!important;bottom:auto!important;width:42px!important;height:46px!important;border:1px solid rgba(147,197,253,.25)!important;border-radius:12px!important;z-index:9}.bottom-nav{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);left:8px!important;right:8px!important;width:auto!important;max-width:none!important}}
 @media(max-width:900px){.map-hud,.search-stack,.searchbar{width:min(290px,calc(100vw - 90px))!important;max-width:min(290px,calc(100vw - 90px))!important}.map-hud{left:14px!important;right:auto!important}.bottom-nav{left:16px!important;right:auto!important;width:min(358px,calc(100vw - 32px))!important;max-width:min(358px,calc(100vw - 32px))!important;grid-template-columns:repeat(3,minmax(0,1fr))}.bottom-nav button{width:100%;max-width:100%;overflow:hidden}}
 @media(max-width:900px){.searchbar{grid-template-columns:22px minmax(0,1fr) 40px 40px!important;padding-right:3px!important}.searchbar button:first-of-type{position:static!important;grid-column:3!important;width:40px!important;height:44px!important}.searchbar button:last-child{position:static!important;grid-column:4!important;width:40px!important;height:44px!important;margin:0!important;border-radius:0 12px 12px 0!important}.sheet-toggle b,.sheet-toggle>span:last-child{font-size:8px}}
+.location-help{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border:1px solid rgba(147,197,253,.25);border-radius:12px;background:rgba(9,21,46,.88);backdrop-filter:blur(12px)}
+.location-help .plain{min-height:40px;padding:0 10px;white-space:nowrap}
+.location-help small{color:#d7e3f3;font:500 11px/1.35 Inter}
+.scout-hq-button{min-height:44px;padding:0 14px;border:1px solid var(--dq-border);border-radius:12px;background:rgba(19,43,86,.8);color:#f8fafc;font:700 10px Silkscreen}
+.live-redeem-code{display:grid;gap:7px;margin:10px 0;padding:15px;border:1px dashed #fbbf24;border-radius:14px;text-align:center;background:#071126}
+.live-redeem-code b{font:700 28px Inter;letter-spacing:.18em;color:#fbbf24}
+.live-redeem-code span{font:600 12px Inter}
+.coupon-check{display:grid;gap:8px}
+.locked-coupon>b{display:block;margin-top:8px;color:#fbbf24}
+.side.quest-sheet .pip-tip{margin-top:8px}
+.quest-type-label{font:700 9px/1.35 Inter!important;letter-spacing:.04em;text-transform:uppercase;color:#fbbf24!important}
+@media(max-width:900px){.overlay .toast{display:flex!important;position:sticky;left:auto;right:auto;bottom:auto;max-width:100%;margin:8px 0 0;transform:none}}
