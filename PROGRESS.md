@@ -193,3 +193,17 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [ ] Phone and desktop layout and browser console review were not observed: the saved browser origin policy blocks `http://localhost:5173/`; no workaround was attempted. The dev server did start on port 5173.
 - [x] `git diff --check` passes; perk/coupon/business data paths use RPCs and no direct queries to the protected perk/business tables were found.
 - [x] No SQL, deployment, or repo visibility changes were performed.
+
+## Prototype appearance and real-data pass (requested 2026-12-28)
+- [x] Read `DropQuest-final-spec.pdf`; kept the live Supabase feed, OpenFreeMap Liberty streets, Photon search, and server-backed quest/coupon calls. No sample or localStorage quest data was added.
+- [x] Reworked the app shell toward the local prototype's dark glass panels, amber actions, spacious cards, rounded borders, Inter details, and pixel headings/buttons. Kept the quest sheet collapsed on phones and open on desktop; made its list independently scrollable.
+- [x] Matched quest card/detail content to partner shop, address, task, winner coupon, check-in coupon, times/countdown, capacity, minimum and winner count. Required both coupon titles in the partner create form and kept the create flow on the My Shop New quest tab.
+- [x] Kept photo/creative judging open while the host chooses each winner up to the configured winner limit; the UI reports progress and closes only when the final winner is chosen.
+- [x] Restored the signed-in nearby alert toggle in navigation and its panel; partner Results now also includes server-reported visit and coupon counts.
+- [x] Added `docs/ui-comparison/` screenshots of the locally running prototype and app at 390×844 and 1440×900 and side-by-side comparison images. Screens requiring auth or live partner/admin data could not be populated while logged out.
+- [x] Playwright verified a 390px phone viewport and 1440px desktop viewport: document and body widths match the viewport; no horizontal overflow, console errors, page errors, or warnings. The logged-out staging feed returned no open/live quests.
+- [x] Added the app favicon after the browser check found a missing `/favicon.ico` request; the follow-up browser check had no HTTP failures.
+- [x] Final `npm run build` passes after React and style changes; Vite still warns that the MapLibre chunk is about 1.06 MB minified.
+- [ ] Playwright saw OpenFreeMap style and vector tile HTTP responses succeed, but MapLibre did not finish loading/render vector features in the headless browser; its captured map canvas stayed blank. Verify the actual map in a normal interactive browser before release.
+- [ ] Only the logged-out map shell was captured for the app. Sign-in, quest detail, coupons, partner tabs, create, admin screens and full quest flow were not captured or tested in this pass.
+- [ ] No SQL was run and no deployment was performed. The updated `supabase/schema.sql` is in the worktree for this requested commit and was not applied from this workspace.

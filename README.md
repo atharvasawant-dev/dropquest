@@ -4,6 +4,8 @@
 
 DropQuest is a mobile-first map for partner shop quests and player check-ins.
 
+The interface uses a dark glass map shell, amber actions, and Pip's pixel-art guide. Map locations and quest cards come from the live Supabase feed; the map uses OpenFreeMap's Liberty streets and Photon place search. The prototype's harbor illustration is not used as map data.
+
 ## Screenshots
 
 | Map | New quest |
@@ -22,6 +24,8 @@ DropQuest is a mobile-first map for partner shop quests and player check-ins.
 - Partner staff can create quests, redeem coupon codes and review results. Treasure winners are decided by the server; hosts select photo and creative winners from eligible submissions.
 - Non-partner businesses can send a partner request. Scout HQ admins can review requests, manage shops and staff, approve quests, review reports, see billing activity and handle overdue creative winners.
 - Quest cards and the map include short Pip tips. Players can report a quest.
+
+The app does not seed sample quests or keep a local demo account. With no approved quests in the connected project, the map and quest list show their empty state.
 
 Joining is always free. Money rewards, entry fees, pooled money and betting are not part of the product.
 

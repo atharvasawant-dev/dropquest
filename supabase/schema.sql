@@ -208,6 +208,9 @@ returns uuid language plpgsql security definer set search_path=public,extensions
 declare uid uuid:=auth.uid(); cid uuid; exact extensions.geography(point,4326);
 begin
  perform public.assert_eligible_user();
+ if not exists(select 1 from public.admin_users a where a.user_id=uid)
+    and not exists(select 1 from public.business_members m join public.businesses b on b.id=m.business_id where m.user_id=uid and b.status='active')
+ then raise exception 'Only partner businesses can create quests'; end if;
  if p_lat is null or p_lng is null or abs(p_lat)>90 or abs(p_lng)>180 then raise exception 'Invalid location'; end if;
  if p_starts_at<=now() or p_ends_at<=p_starts_at or p_min_players<2 or p_max_players<p_min_players or p_max_players>500 then raise exception 'Invalid quest schedule or capacity'; end if;
  if p_kind not in ('treasure','photo','creative') then raise exception 'Invalid quest type'; end if;
@@ -222,7 +225,7 @@ begin
  exact:=extensions.st_setsrid(extensions.st_makepoint(p_lng,p_lat),4326)::extensions.geography;
  insert into public.challenges(host_id,title,kind,reward_label,reward_kind,reward_amount,currency,country_code,place_label,reward_status,public_location,exact_location,starts_at,ends_at,min_players,max_players,rules,winner_rule,hunt_code_hash)
  values(uid,trim(p_title),p_kind,p_reward_label,p_reward_kind,p_reward_amount,p_currency,p_country_code,trim(p_place_label),
-   case when p_reward_kind='money' then 'promised' else 'not_applicable' end,extensions.st_snapToGrid(exact::extensions.geometry,0.005)::extensions.geography,exact,p_starts_at,p_ends_at,p_min_players,p_max_players,trim(p_rules),trim(p_winner_rule),
+   case when p_reward_kind='money' then 'promised' else 'not_applicable' end,exact,exact,p_starts_at,p_ends_at,p_min_players,p_max_players,trim(p_rules),trim(p_winner_rule),
    case when p_hunt_code is null or trim(p_hunt_code)='' then null else encode(extensions.digest(lower(trim(p_hunt_code)),'sha256'),'hex') end)
  returning id into cid;
  return cid;
@@ -233,6 +236,7 @@ returns void language plpgsql security definer set search_path=public,pg_temp as
 declare uid uuid:=public.assert_eligible_user(); host uuid;
 begin
  if not exists(select 1 from public.admin_users where user_id=uid) then raise exception 'Admin access required'; end if;
+ if p_approve and not exists(select 1 from public.quest_perks q where q.challenge_id=p_challenge_id and q.tier='winner') then raise exception 'Add a winner coupon before approval'; end if;
  update public.challenges set status=case when p_approve then 'open' else 'rejected' end,approved_by=uid
  where id=p_challenge_id and status='pending' returning host_id into host;
  if not found then raise exception 'Pending quest not found'; end if;
@@ -976,3 +980,150 @@ grant execute on function
  public.business_report(uuid,timestamptz,timestamptz),public.admin_billing_report(timestamptz,timestamptz),public.submit_partner_request(text,text,text,text,text),
  public.admin_partner_requests(),public.admin_close_partner_request(uuid),public.my_hosted_quests() to authenticated;
 grant execute on function public.get_quest_perks(uuid[]) to anon;
+
+-- ===== Top-N winners, discount for everyone else =====
+-- The number of winners is the winner perk's max_claims (1 to 20).
+alter table public.winners drop constraint winners_pkey;
+alter table public.winners add constraint winners_pkey primary key (challenge_id,user_id);
+
+create or replace function public.winner_limit(p_challenge_id uuid)
+returns int language sql stable security definer set search_path=public,pg_temp as $$
+ select coalesce((select least(q.max_claims,20) from public.quest_perks q where q.challenge_id=p_challenge_id and q.tier='winner'),1)
+$$;
+revoke all on function public.winner_limit(uuid) from public,anon,authenticated;
+
+create or replace function public.submit_hunt_code(p_challenge_id uuid,p_code text)
+returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; tries int; found_count int; lim int;
+begin
+ select * into c from public.challenges where id=p_challenge_id for update;
+ if exists(select 1 from public.winners w where w.challenge_id=p_challenge_id and w.user_id=uid) then raise exception 'You already won this quest'; end if;
+ if c.id is null or c.kind<>'treasure' or c.status<>'live' or c.ends_at<=now() then raise exception 'Hunt is not accepting codes'; end if;
+ if c.host_id=uid then raise exception 'Hosts cannot win their own quest'; end if;
+ if not exists(select 1 from public.check_ins ci where ci.challenge_id=p_challenge_id and ci.user_id=uid) then raise exception 'Complete location check-in first'; end if;
+ select count(*) into tries from public.code_attempts a where a.challenge_id=p_challenge_id and a.user_id=uid and a.attempted_at>now()-interval '10 minutes';
+ if tries>=5 then raise exception 'Too many attempts. Try again later'; end if;
+ insert into public.code_attempts(challenge_id,user_id,attempted_at) values(p_challenge_id,uid,clock_timestamp());
+ if c.hunt_code_hash is null or c.hunt_code_hash<>encode(extensions.digest(lower(trim(coalesce(p_code,''))),'sha256'),'hex') then
+   return jsonb_build_object('winner',false,'remaining_attempts',greatest(0,4-tries));
+ end if;
+ lim:=public.winner_limit(p_challenge_id);
+ select count(*) into found_count from public.winners w where w.challenge_id=p_challenge_id;
+ if found_count>=lim then raise exception 'Hunt is not accepting codes'; end if;
+ insert into public.winners(challenge_id,user_id,reason,selected_at) values(p_challenge_id,uid,'Checked in and submitted the correct clue code',clock_timestamp());
+ found_count:=found_count+1;
+ if found_count>=lim then update public.challenges set status='ended' where id=p_challenge_id; end if;
+ insert into public.in_app_alerts(user_id,challenge_id,kind) values(uid,p_challenge_id,'quest_won');
+ insert into public.xp_ledger(user_id,challenge_id,event,points) values(uid,p_challenge_id,'verified_completion',50) on conflict do nothing;
+ return (select jsonb_build_object('winner',true,'winner_name',u.display_name,'position',found_count,'winner_limit',lim) from public.users u where u.id=uid);
+end $$;
+
+create or replace function public.record_creative_winner(p_challenge_id uuid,p_winner_id uuid,p_reason text)
+returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+declare c public.challenges%rowtype; found_count int; lim int;
+begin
+ if length(trim(coalesce(p_reason,''))) not between 8 and 300 then raise exception 'Add a short winner reason (8-300 characters)'; end if;
+ select * into c from public.challenges where id=p_challenge_id for update;
+ if not found or c.kind not in ('photo','creative') then raise exception 'Creative quest not found'; end if;
+ if p_winner_id=c.host_id then raise exception 'A host cannot win their own quest'; end if;
+ if c.status<>'ended' or c.ends_at>now() then raise exception 'The quest must end before a winner is selected'; end if;
+ if not exists(select 1 from public.submissions s join public.check_ins ci on ci.challenge_id=s.challenge_id and ci.user_id=s.user_id where s.challenge_id=p_challenge_id and s.user_id=p_winner_id) then raise exception 'Winner must be a checked-in participant with a submission'; end if;
+ if exists(select 1 from public.winners w where w.challenge_id=p_challenge_id and w.user_id=p_winner_id) then raise exception 'Player already selected'; end if;
+ lim:=public.winner_limit(p_challenge_id);
+ select count(*) into found_count from public.winners w where w.challenge_id=p_challenge_id;
+ if found_count>=lim then raise exception 'All winners are already selected'; end if;
+ insert into public.winners(challenge_id,user_id,reason,selected_at) values(p_challenge_id,p_winner_id,trim(p_reason),clock_timestamp());
+ insert into public.in_app_alerts(user_id,challenge_id,kind) values(p_winner_id,p_challenge_id,'quest_won');
+ return (select jsonb_build_object('winner_name',u.display_name,'winner_reason',trim(p_reason),'position',found_count+1,'winner_limit',lim) from public.users u where u.id=p_winner_id);
+end $$;
+
+create or replace function public.confirm_reward(p_challenge_id uuid,p_received boolean,p_note text default null)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user();
+begin
+ if not exists(select 1 from public.winners w where w.challenge_id=p_challenge_id and w.user_id=uid) then raise exception 'Winner access required'; end if;
+ if not p_received then
+   update public.challenges set reward_status='disputed' where id=p_challenge_id and reward_kind='money' and reward_status in ('winner_declared','host_marked_paid');
+   if not found then raise exception 'There is no unpaid money reward to dispute'; end if;
+   insert into public.reports(reporter_id,challenge_id,target_user_id,reason) values(uid,p_challenge_id,(select host_id from public.challenges where id=p_challenge_id),left(coalesce(nullif(trim(p_note),''),'Host has not paid the promised reward'),1000));
+   insert into public.host_payment_flags(challenge_id,host_id,winner_id,reason) values(p_challenge_id,(select host_id from public.challenges where id=p_challenge_id),uid,left(coalesce(nullif(trim(p_note),''),'Host has not paid the promised reward'),1000)) on conflict(challenge_id) do nothing;
+ else
+   update public.challenges set reward_status='winner_confirmed' where id=p_challenge_id and reward_kind='money' and reward_status='host_marked_paid';
+   if not found then raise exception 'Host has not marked this reward paid'; end if;
+ end if;
+end $$;
+
+create or replace function public.approve_challenge(p_challenge_id uuid,p_approve boolean)
+returns void language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); host uuid;
+begin
+ if not exists(select 1 from public.admin_users where user_id=uid) then raise exception 'Admin access required'; end if;
+ if p_approve and (select count(*) from public.quest_perks q where q.challenge_id=p_challenge_id)<2 then raise exception 'Add both a winner coupon and a discount for other players before approval'; end if;
+ update public.challenges set status=case when p_approve then 'open' else 'rejected' end,approved_by=uid
+ where id=p_challenge_id and status='pending' returning host_id into host;
+ if not found then raise exception 'Pending quest not found'; end if;
+ if p_approve then
+   insert into public.in_app_alerts(user_id,challenge_id,kind)
+   select follower_id,p_challenge_id,'new_host_quest' from public.host_follows where host_id=host;
+   insert into public.in_app_alerts(user_id,challenge_id,kind)
+   select np.user_id,p_challenge_id,'nearby_quest' from public.notification_preferences np join public.challenges c on c.id=p_challenge_id
+   where np.home_location is not null and np.user_id<>host and extensions.st_dwithin(np.home_location,c.public_location,np.radius_km*1000)
+   on conflict do nothing;
+ end if;
+end $$;
+
+create or replace function public.set_quest_perk(p_challenge_id uuid,p_business_id uuid,p_tier text,p_title text,p_terms text,p_max_claims int,p_valid_days int)
+returns uuid language plpgsql security definer set search_path=public,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; perk uuid;
+begin
+ select * into c from public.challenges x where x.id=p_challenge_id for update;
+ if not found then raise exception 'Quest not found'; end if;
+ if not exists(select 1 from public.admin_users a where a.user_id=uid)
+    and not (c.host_id=uid and exists(select 1 from public.business_members m where m.business_id=p_business_id and m.user_id=uid))
+ then raise exception 'Only the partner hosting this quest can add perks'; end if;
+ if c.status<>'pending' then raise exception 'Perks can only be changed before the quest is approved'; end if;
+ if not exists(select 1 from public.businesses b where b.id=p_business_id and b.status='active') then raise exception 'Partner account is not active'; end if;
+ if p_tier='winner' and coalesce(p_max_claims,0) not between 1 and 20 then raise exception 'Choose between 1 and 20 winners'; end if;
+ insert into public.quest_perks(challenge_id,business_id,tier,title,terms,max_claims,valid_days)
+ values(p_challenge_id,p_business_id,p_tier,trim(p_title),coalesce(trim(p_terms),''),p_max_claims,coalesce(p_valid_days,7))
+ on conflict(challenge_id,tier) do update set business_id=excluded.business_id,title=excluded.title,terms=excluded.terms,max_claims=excluded.max_claims,valid_days=excluded.valid_days
+ returning id into perk;
+ return perk;
+end $$;
+
+-- A winner gets the winner coupon instead of the unused discount.
+create or replace function public.issue_coupons()
+returns trigger language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare p public.quest_perks%rowtype; n int;
+begin
+ for p in select * from public.quest_perks q where q.challenge_id=new.challenge_id and q.tier=tg_argv[0] for update loop
+   if exists(select 1 from public.business_members m where m.business_id=p.business_id and m.user_id=new.user_id) then continue; end if;
+   if not exists(select 1 from public.businesses b where b.id=p.business_id and b.status='active') then continue; end if;
+   select count(*) into n from public.perk_coupons k where k.perk_id=p.id;
+   if n>=p.max_claims then continue; end if;
+   insert into public.perk_coupons(perk_id,user_id,code,expires_at)
+   values(p.id,new.user_id,public.new_coupon_code(),now()+make_interval(days=>p.valid_days))
+   on conflict(perk_id,user_id) do nothing;
+   if found and tg_argv[0]='winner' then
+     delete from public.perk_coupons k using public.quest_perks q
+     where k.perk_id=q.id and q.challenge_id=new.challenge_id and q.tier='checkin' and k.user_id=new.user_id and k.status='issued';
+   end if;
+ end loop;
+ return new;
+end $$;
+
+create or replace view public.challenge_feed with (security_invoker=false) as
+ select c.id,c.host_id,u.display_name as host_name,c.title,c.kind,c.reward_label,c.reward_kind,c.currency,c.reward_amount,
+   c.country_code,c.reward_status,extensions.st_y(c.public_location::extensions.geometry) as lat,extensions.st_x(c.public_location::extensions.geometry) as lng,c.starts_at,c.ends_at,
+   c.min_players,c.max_players,c.rules,c.winner_rule,c.status,c.created_at,
+   (select count(*)::int from public.participants p where p.challenge_id=c.id) as player_count,
+   exists(select 1 from public.participants p where p.challenge_id=c.id and p.user_id=auth.uid()) as is_joined,
+   exists(select 1 from public.winners w where w.challenge_id=c.id and w.user_id=auth.uid()) as is_winner,
+   exists(select 1 from public.winners w where w.challenge_id=c.id) as has_winner,
+   (select string_agg(wu.display_name,', ' order by w.selected_at) from public.winners w join public.users wu on wu.id=w.user_id where w.challenge_id=c.id) as winner_name,
+   (select w.reason from public.winners w where w.challenge_id=c.id order by w.selected_at limit 1) as winner_reason,
+   coalesce((select q.max_claims from public.quest_perks q where q.challenge_id=c.id and q.tier='winner'),1) as winner_limit,
+   (select count(*)::int from public.winners w where w.challenge_id=c.id) as winners_found
+ from public.challenges c join public.users u on u.id=c.host_id
+ where c.status in ('open','live','ended','cancelled') and not exists(select 1 from public.blocks b where
+   (b.blocker_id=auth.uid() and b.blocked_id=c.host_id) or (b.blocker_id=c.host_id and b.blocked_id=auth.uid()));
