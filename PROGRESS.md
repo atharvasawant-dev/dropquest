@@ -200,10 +200,10 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [x] Matched quest card/detail content to partner shop, address, task, winner coupon, check-in coupon, times/countdown, capacity, minimum and winner count. Required both coupon titles in the partner create form and kept the create flow on the My Shop New quest tab.
 - [x] Kept photo/creative judging open while the host chooses each winner up to the configured winner limit; the UI reports progress and closes only when the final winner is chosen.
 - [x] Restored the signed-in nearby alert toggle in navigation and its panel; partner Results now also includes server-reported visit and coupon counts.
-- [x] Added `docs/ui-comparison/` screenshots of the locally running prototype and app at 390×844 and 1440×900 and side-by-side comparison images. Screens requiring auth or live partner/admin data could not be populated while logged out.
+- [x] Captured the local prototype's map, quest detail, coupons, and business views at 390×844 and 1440×900, plus the app's logged-out map, sign-in, and partner-request views. Added side-by-side map and business comparisons under `docs/ui-comparison/`.
 - [x] Playwright verified a 390px phone viewport and 1440px desktop viewport: document and body widths match the viewport; no horizontal overflow, console errors, page errors, or warnings. The logged-out staging feed returned no open/live quests.
 - [x] Added the app favicon after the browser check found a missing `/favicon.ico` request; the follow-up browser check had no HTTP failures.
 - [x] Final `npm run build` passes after React and style changes; Vite still warns that the MapLibre chunk is about 1.06 MB minified.
 - [ ] Playwright saw OpenFreeMap style and vector tile HTTP responses succeed, but MapLibre did not finish loading/render vector features in the headless browser; its captured map canvas stayed blank. Verify the actual map in a normal interactive browser before release.
-- [ ] Only the logged-out map shell was captured for the app. Sign-in, quest detail, coupons, partner tabs, create, admin screens and full quest flow were not captured or tested in this pass.
+- [ ] App quest detail, signed-in coupons, partner tabs/create, admin screens and full quest flow were not captured or tested: the staging account was logged out and the live feed has no active quest to open.
 - [ ] No SQL was run and no deployment was performed. The updated `supabase/schema.sql` is in the worktree for this requested commit and was not applied from this workspace.
