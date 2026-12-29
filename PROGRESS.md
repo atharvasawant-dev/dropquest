@@ -218,3 +218,12 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [ ] Quest-full and locked-offer assertions timed out; photo upload/judging, admin overdue custom judging, actual profile controls, and real staging flows were not completed. No real OTP, geolocation permission prompt, RLS, storage, cron, or reward issuance was verified.
 - [ ] Headless checks did not save screenshots or establish that live map tiles render correctly. Manual visual verification in a normal browser remains necessary.
 - [x] `npm run build` and `git diff --check` pass. Vite retains its large MapLibre chunk warning. No SQL or deployment was performed.
+
+## Email and password authentication pass (requested 2026-12-28)
+- [x] Replaced the old email-link-first screen with Create account and Log in tabs backed by Supabase `signUp` and `signInWithPassword`, with an 8-character password minimum.
+- [x] Added the post-signup profile step for name and birth date, writes profile metadata, and calls `complete_profile`. If Auth requires email confirmation, the UI tells the user to verify first and the profile step appears on the returned session.
+- [x] Kept a small existing-account email-link option with `shouldCreateUser: false`; signup and link redirects use `window.location.origin` at runtime.
+- [x] Added friendly auth errors for invalid credentials, unconfirmed email, duplicate account, password length, signup disabled, and the existing authorization/rate-limit messages.
+- [x] Playwright with mocked Supabase Auth verified signup-to-profile, profile completion, invalid and valid password login, and the existing-account magic-link request at phone/desktop dimensions. No real email was sent.
+- [ ] Real Supabase password-provider settings, SMTP confirmation, redirect allowlist, and production-domain sign-in remain unverified.
+- [x] `npm run build` passes. No SQL or deployment was performed.

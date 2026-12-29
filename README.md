@@ -80,7 +80,7 @@ Requirements: Node.js 20 or later and npm.
 npm install
 ```
 
-Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to your Supabase project URL and publishable/anon key. Keep `.env.local` private. Never put a service-role key in the client.
+Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to your Supabase project URL and publishable/anon key. Keep `.env.local` private. Never put a service-role key in the client. Account access supports email and password, followed by the name and birth-date profile step. Existing accounts can also request an email sign-in link.
 
 ```sh
 npm run dev

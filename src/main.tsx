@@ -14,7 +14,7 @@ type Quest = {
 };
 type QuestDraft = { title: string; type: string; kind: 'treasure' | 'photo' | 'custom'; reward: string; rewardKind: 'none'; huntCode: string; start: string; end: string; place: string; min: string; max: string; rules: string; winnerRule: string };
 type PartnerPerkDraft = { businessId: string; checkinTitle: string; checkinTerms: string; checkinClaims: string; checkinDays: string; winnerTitle: string; winnerTerms: string; winnerClaims: string; winnerDays: string };
-type Panel = '' | 'quest' | 'login' | 'create' | 'play' | 'code' | 'upload' | 'admin' | 'result' | 'report' | 'alerts' | 'profile' | 'judge' | 'partner' | 'shop' | 'coupons';
+type Panel = '' | 'quest' | 'login' | 'profileSetup' | 'create' | 'play' | 'code' | 'upload' | 'admin' | 'result' | 'report' | 'alerts' | 'profile' | 'judge' | 'partner' | 'shop' | 'coupons';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -25,6 +25,11 @@ function friendlyServerError(message: string) {
   const lower = raw.toLowerCase();
   if (lower.includes('email address not authorized') || lower.includes('email not authorized')) return 'This email address is not authorized for this staging project. Ask the project administrator to allow it.';
   if (lower.includes('rate limit') || (lower.includes('email') && lower.includes('too many')) || lower.includes('only request this after')) return 'Email sign-in was requested too often. Wait before trying again; the default email service allows only a few messages per hour.';
+  if (lower.includes('invalid login credentials')) return 'That email or password is incorrect. Check them and try again.';
+  if (lower.includes('email not confirmed')) return 'Confirm your email from the link we sent, then try logging in again.';
+  if (lower.includes('user already registered')) return 'An account already exists for this email. Choose Log in instead.';
+  if (lower.includes('password should be at least 8 characters') || lower.includes('password must be at least 8')) return 'Choose a password with at least 8 characters.';
+  if (lower.includes('signup is disabled') || lower.includes('signups not allowed')) return 'Account creation is currently unavailable. Please contact the site administrator.';
   if (lower.includes('quest is full')) return 'This quest has reached its player limit.';
   if (lower.includes('too many attempts')) return 'Too many code attempts. Wait 10 minutes before trying again.';
   if (lower.includes('admin access required')) return 'This action is available to an approved Scout HQ admin only.';
@@ -288,6 +293,9 @@ function App() {
           await client.auth.signOut();
           return;
         }
+        if (active) setPanel(current => current === 'login' || current === 'profileSetup' ? '' : current);
+      } else if (authUser && active) {
+        setPanel('profileSetup');
       }
       await refreshLiveQuests(displayName);
       if (authUser) await refreshPendingQuests(); else setIsAdmin(false);
@@ -733,14 +741,39 @@ function App() {
           <section className={`modal ${panel === 'quest' ? 'quest-modal' : ''}`}>
             <button className="close" onClick={() => setPanel('')} aria-label="Close">×</button>
             {panel === 'quest' && selectedQuest && <QuestDetails quest={selectedQuest} user={user} userId={userId} now={clockNow} onJoin={() => joinQuest(selectedQuest)} onPlay={() => setPanel('play')} onReport={() => setPanel('report')} onJudge={() => setPanel('judge')} />}
-            {panel === 'login' && <LoginPanel backendEnabled={Boolean(supabase)} onLogin={async (name, email, birthDate) => {
-              if (supabase) {
-                const { error } = await supabase.auth.signInWithOtp({ email, options: { data: { display_name: name, birth_date: birthDate }, emailRedirectTo: window.location.origin } });
-                if (error) { notify(friendlyServerError(error.message), 'sad'); return; }
-                setPanel(''); notify('Check your email for a secure sign-in link.');
-              } else {
-                notify('Sign-in is unavailable until this app is connected to Supabase.', 'sad');
-              }
+            {panel === 'login' && <LoginPanel
+              backendEnabled={Boolean(supabase)}
+              onCreateAccount={async (email, password) => {
+                if (!supabase) return { error: 'Sign-in is unavailable until this app is connected to Supabase.' };
+                const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
+                if (error) return { error: friendlyServerError(error.message) };
+                if (data.session) { setPanel('profileSetup'); return { message: 'Account created. Finish your profile to continue.' }; }
+                return { message: 'Check your email to confirm your account. After you open the link, we’ll ask for your name and birth date.' };
+              }}
+              onLogIn={async (email, password) => {
+                if (!supabase) return { error: 'Sign-in is unavailable until this app is connected to Supabase.' };
+                const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+                if (error) return { error: friendlyServerError(error.message) };
+                if (!data.user?.user_metadata?.birth_date) setPanel('profileSetup'); else setPanel('');
+                return { message: data.user?.user_metadata?.birth_date ? 'You’re logged in.' : 'Welcome back. Finish your profile to continue.' };
+              }}
+              onEmailLink={async email => {
+                if (!supabase) return { error: 'Sign-in is unavailable until this app is connected to Supabase.' };
+                const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: window.location.origin } });
+                return error ? { error: friendlyServerError(error.message) } : { message: 'Check your email for a secure sign-in link.' };
+              }}
+            />}
+            {panel === 'profileSetup' && <ProfileSetupPanel defaultName={user} onSave={async (name, birthDate) => {
+              if (!supabase) return 'Profile setup needs a connected Supabase project.';
+              const { data: current, error: currentError } = await supabase.auth.getUser();
+              if (currentError || !current.user) return 'Your sign-in session expired. Log in again to finish your profile.';
+              const { error: updateError } = await supabase.auth.updateUser({ data: { display_name: name, birth_date: birthDate } });
+              if (updateError) return friendlyServerError(updateError.message);
+              const { error } = await supabase.rpc('complete_profile', { p_display_name: name, p_birth_date: birthDate });
+              if (error) return friendlyServerError(error.message);
+              setUser(name); setUserId(current.user.id); setPanel('');
+              await refreshLiveQuests(name); await refreshPendingQuests(); await refreshAlerts(current.user.id);
+              return '';
             }} />}
             {panel === 'play' && selectedQuest && <CheckInPanel quest={selectedQuest} onVerified={async point => {
               if (supabase) {
@@ -859,8 +892,47 @@ function QuestDetails({ quest, user, userId, now, onJoin, onPlay, onReport, onJu
   return <><div className="eyebrow">{quest.type.toUpperCase()} · {quest.status.toUpperCase()}</div><h2>{quest.title}</h2><div className="quest-meta"><b>{shopName}</b><span>{winnerPerk?.business_address || quest.place}</span><span>◷ Starts {quest.start}</span><span>Ends {quest.endsAt ? new Date(quest.endsAt).toLocaleString() : 'At the listed quest time'}</span><span>{quest.playerCount || 0}/{quest.max} joined · minimum {quest.min} · {countdown(quest, now)}</span></div><h3>WHAT TO DO</h3><p>{quest.rules}</p>{quest.winnerRule && <p><b>Judging rule:</b> {quest.winnerRule}</p>}<a className="plain direction-link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${quest.lat},${quest.lng}`}>DIRECTIONS ↗</a><div className="reward-banner"><span>{quest.winnerLimit || 1} WINNER{quest.winnerLimit === 1 ? '' : 'S'} GET:</span><b>{winnerCoupon}</b></div>{quest.perks?.filter(perk => perk.tier === 'checkin').map(perk => <p key={perk.tier}><b>Everyone who checks in gets:</b> {perk.title}</p>)}{quest.winnerLimit && quest.winnersFound !== undefined && <p>{quest.winnersFound}/{quest.winnerLimit} winners found</p>}{quest.winnersFound !== undefined && quest.winnerLimit && quest.winnersFound >= quest.winnerLimit && quest.endsAt && quest.endsAt > now && <div className="perk-note">All winners found. Check in and still get the discount.</div>}{quest.hasWinner && <div className="winner-result"><b>WINNER · {quest.winnerName || 'Selected player'}</b><span>{quest.winnerReason}</span></div>}{canCheckIn ? <button className="primary full" onClick={onPlay}>I’M HERE →</button> : <button className="primary full" disabled={isHost || (!isJoined && !canPlay) || isJoined} onClick={isHost ? undefined : isJoined ? onPlay : onJoin}>{isHost ? 'YOUR QUEST' : isJoined ? `JOINED · ${countdown(quest, now)}` : quest.endsAt && quest.endsAt <= now ? 'QUEST ENDED' : quest.status === 'ended' ? 'QUEST ENDED' : 'PLAY FREE →'}</button>}{user && quest.hostId !== userId && <button className="plain report-link" onClick={onReport}>Report this quest</button>}{isHost && canHostPick && !quest.hasWinner && <button className="primary full" onClick={onJudge}>CHOOSE WINNER</button>}</>;
 }
 
-function LoginPanel({ backendEnabled, onLogin }: { backendEnabled: boolean; onLogin: (name: string, email: string, birthDate: string) => void }) {
-  return <><div className="eyebrow">SCOUT ID</div><h2>Welcome, explorer</h2><p>Save your quests and team up with nearby scouts.</p><form onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); onLogin(String(form.get('name') || 'Scout'), String(form.get('email') || ''), String(form.get('birth_date') || '')); }}><label>Your scout name</label><input required name="name" maxLength={40} placeholder="e.g. FoxScout"/><label>Email</label><input required type="email" name="email" placeholder="you@example.com"/>{backendEnabled ? <><label>Date of birth (18+)</label><input required type="date" name="birth_date" max={new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().slice(0,10)}/></> : <label className="age-check"><input type="checkbox" name="adult" required/> I confirm that I am 18 or older.</label>}<button className="primary full">CONTINUE WITH EMAIL →</button></form><small className="fine">We send a one-time sign-in link. Your date of birth is checked by the server and is never public.</small></>;
+type AuthFeedback = { error?: string; message?: string };
+
+function LoginPanel({ backendEnabled, onCreateAccount, onLogIn, onEmailLink }: { backendEnabled: boolean; onCreateAccount: (email: string, password: string) => Promise<AuthFeedback>; onLogIn: (email: string, password: string) => Promise<AuthFeedback>; onEmailLink: (email: string) => Promise<AuthFeedback> }) {
+  const [tab, setTab] = useState<'create' | 'login'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    const result = tab === 'create' ? await onCreateAccount(email.trim(), password) : await onLogIn(email.trim(), password);
+    setBusy(false); setError(result.error || ''); setMessage(result.message || '');
+  }
+  async function requestLink() {
+    setBusy(true); setError(''); setMessage('');
+    const result = await onEmailLink(email.trim());
+    setBusy(false); setError(result.error || ''); setMessage(result.message || '');
+  }
+  return <><div className="eyebrow">SCOUT ID</div><h2>Welcome to DropQuest</h2><p>Sign in to play quests and keep your coupons together.</p>
+    <div className="auth-tabs" role="tablist" aria-label="Account access"><button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'active' : ''} onClick={() => { setTab('create'); setError(''); setMessage(''); }}>Create account</button><button type="button" role="tab" aria-selected={tab === 'login'} className={tab === 'login' ? 'active' : ''} onClick={() => { setTab('login'); setError(''); setMessage(''); }}>Log in</button></div>
+    {!backendEnabled && <p className="form-error">Sign-in is unavailable until this app is connected to Supabase.</p>}
+    <form onSubmit={event => void submit(event)}><label htmlFor="auth-email">Email</label><input id="auth-email" required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/><label htmlFor="auth-password">Password · at least 8 characters</label><input id="auth-password" required type="password" minLength={8} autoComplete={tab === 'create' ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)}/><button className="primary full" disabled={busy || !backendEnabled}>{busy ? 'PLEASE WAIT…' : tab === 'create' ? 'CREATE ACCOUNT' : 'LOG IN'}</button></form>
+    {tab === 'login' && <button type="button" className="email-link-button" disabled={busy || !backendEnabled || !email.trim()} onClick={() => void requestLink()}>Log in with email link</button>}
+    {error && <p className="form-error" role="alert">{error}</p>}{message && <p className="auth-message" role="status">{message}</p>}
+    {tab === 'create' && <small className="fine">After account creation, finish your profile with your name and birth date. You must be 18 or older.</small>}
+  </>;
+}
+
+function ProfileSetupPanel({ defaultName, onSave }: { defaultName: string; onSave: (name: string, birthDate: string) => Promise<string> }) {
+  const [name, setName] = useState(defaultName);
+  const [birthDate, setBirthDate] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    const result = await onSave(name.trim(), birthDate);
+    setBusy(false); if (result) setError(result);
+  }
+  const latestAllowedDate = new Date(new Date().setFullYear(new Date().getFullYear() - 18)).toISOString().slice(0, 10);
+  return <><div className="eyebrow">SCOUT ID · PROFILE</div><h2>Finish your profile</h2><p>We use your birth date to confirm you meet the 18+ requirement. It is not shown publicly.</p><form onSubmit={event => void submit(event)}><label htmlFor="profile-name">Your name</label><input id="profile-name" required minLength={2} maxLength={40} autoComplete="name" value={name} onChange={event => setName(event.target.value)}/><label htmlFor="profile-birth-date">Date of birth · 18+</label><input id="profile-birth-date" required type="date" max={latestAllowedDate} value={birthDate} onChange={event => setBirthDate(event.target.value)}/><button className="primary full" disabled={busy}>{busy ? 'SAVING…' : 'SAVE PROFILE'}</button></form>{error && <p className="form-error" role="alert">{error}</p>}</>;
 }
 
 function CreatePanel({ draft, onDraft, businesses, perkValues, onPerkDraft, onPickLocation, onSubmit }: { draft: QuestDraft; onDraft: (value: Partial<QuestDraft>) => void; businesses: PartnerBusiness[]; perkValues: PartnerPerkDraft; onPerkDraft: (value: Partial<PartnerPerkDraft>) => void; onPickLocation: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {

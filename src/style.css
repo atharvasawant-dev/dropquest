@@ -260,3 +260,8 @@ body{background:#071126;color:var(--dq-text)}
 .side.quest-sheet .pip-tip{margin-top:8px}
 .quest-type-label{font:700 9px/1.35 Inter!important;letter-spacing:.04em;text-transform:uppercase;color:#fbbf24!important}
 @media(max-width:900px){.overlay .toast{display:flex!important;position:sticky;left:auto;right:auto;bottom:auto;max-width:100%;margin:8px 0 0;transform:none}}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 14px;padding:4px;border:1px solid var(--dq-border);border-radius:14px;background:rgba(19,43,86,.5)}
+.auth-tabs button{min-height:44px;border:0;border-radius:10px;background:transparent;color:#c4d2e7;font:700 10px Silkscreen;text-transform:uppercase}
+.auth-tabs button.active{background:#fbbf24;color:#071126}
+.email-link-button{display:block;min-height:40px;margin:10px auto 0;padding:0 10px;border:0;background:transparent;color:#fbbf24;text-decoration:underline;text-underline-offset:3px;font:600 12px Inter}
+.auth-message{padding:10px 12px;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(120,76,9,.16);font:500 13px/1.45 Inter}

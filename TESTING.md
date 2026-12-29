@@ -36,3 +36,13 @@ Use one approved partner account and one player account. Have an admin account a
 6. Create and approve a photo quest separately if you need to verify upload, judging criteria, winner selection, and the post-win coupon path. Real uploads and real staging winner selection remain unverified by this test pass.
 
 Run `npm run build` from the project root before applying this checklist. Do not apply SQL from this repository to staging; the schema file reflects the already-applied staging version.
+
+## Authentication update
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| Create account with a mocked immediate session | Passed | At 390×844, account creation opened the profile step; saving name and date called `complete_profile` and closed the panel. |
+| Password login with invalid credentials | Passed | At 1440×800, the user saw a clear email/password error. |
+| Password login with valid mocked credentials | Passed | Supabase password-token request completed and the login panel closed. |
+| Email-link fallback | Passed | The request set `create_user: false` and used the current `window.location.origin` as the redirect. |
+| Production Auth configuration and real email confirmation | Not tested | No real account or email was used. With email confirmation enabled, signup shows the confirmation message; the profile step appears after the user opens the confirmation link. |
