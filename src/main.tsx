@@ -639,7 +639,7 @@ function App() {
     if (!Number.isInteger(playerLimit) || playerLimit < 2 || playerLimit > 500) { notify('Player limit must be 2 to 500.'); return; }
     if (draft.kind === 'treasure' && draft.huntCode.trim().length < 4) { notify('Secret code must be at least 4 characters.'); return; }
     const requestedPerks = [
-      ...(partnerPerkDraft.checkinTitle.trim() ? [{ tier: 'checkin', title: partnerPerkDraft.checkinTitle, terms: partnerPerkDraft.checkinTerms, days: partnerPerkDraft.checkinDays }] : []),
+      { tier: 'checkin', title: partnerPerkDraft.checkinTitle, terms: partnerPerkDraft.checkinTerms, days: partnerPerkDraft.checkinDays },
       { tier: 'winner', title: partnerPerkDraft.winnerTitle, terms: partnerPerkDraft.winnerTerms, days: partnerPerkDraft.winnerDays },
     ];
     if (requestedPerks.some(perk => perk.title.trim().length < 3 || perk.title.trim().length > 80 || perk.terms.length > 500 || !Number.isInteger(Number(perk.days)) || Number(perk.days) < 1 || Number(perk.days) > 90)) { notify('Coupon titles must be 3–80 characters, terms up to 500, and validity 1–90 days.'); return; }
@@ -867,7 +867,7 @@ function CreatePanel({ draft, onDraft, businesses, perkValues, onPerkDraft, onPi
   const treasure = draft.kind === 'treasure';
   const minStart = new Date(Date.now() + 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   const defaults: Record<QuestDraft['kind'], string> = { treasure: 'First players with the secret code.', photo: 'Shop picks from photo/video uploads.', custom: 'Shop picks from people who came.' };
-  return <><div className="eyebrow">MY SHOP · NEW QUEST</div><h2>Create a quest</h2><p>Players always join free. A winner coupon is required; a check-in coupon is optional.</p><form onSubmit={onSubmit}>
+  return <><div className="eyebrow">MY SHOP · NEW QUEST</div><h2>Create a quest</h2><p>Players always join free. Winner and check-in coupons are required.</p><form onSubmit={onSubmit}>
     <label>Quest name</label><input required minLength={4} maxLength={100} value={draft.title} onChange={e => onDraft({title:e.target.value})}/>
     <label>Quest type name · 3–40 characters</label><input required minLength={3} maxLength={40} value={draft.type} onChange={e => onDraft({type:e.target.value})}/>
     <label>How are winners chosen?</label><select value={draft.kind} onChange={e => { const kind=e.target.value as QuestDraft['kind']; onDraft({kind,winnerRule:defaults[kind]}); }}><option value="treasure">First players with the secret code</option><option value="photo">Shop picks from photo/video uploads</option><option value="custom">Shop picks from people who came</option></select>
@@ -880,7 +880,7 @@ function CreatePanel({ draft, onDraft, businesses, perkValues, onPerkDraft, onPi
     <label>Player limit · 2–500</label><input required type="number" min="2" max="500" value={draft.min} onChange={e=>onDraft({min:e.target.value})}/>
     <label>Coupon validity in days · 1–90</label><input required type="number" min="1" max="90" value={perkValues.winnerDays} onChange={e=>onPerkDraft({winnerDays:e.target.value,checkinDays:e.target.value})}/>
     <label>Winner coupon · required · title 3–80 characters</label><input required minLength={3} maxLength={80} value={perkValues.winnerTitle} onChange={e => onPerkDraft({winnerTitle:e.target.value})} placeholder="e.g. Free pastry"/><label>Winner coupon terms · up to 500 characters</label><textarea maxLength={500} value={perkValues.winnerTerms} onChange={e=>onPerkDraft({winnerTerms:e.target.value})}/>
-    <label>Coupon for everyone who checks in · optional · title 3–80 characters</label><input minLength={3} maxLength={80} value={perkValues.checkinTitle} onChange={e => onPerkDraft({checkinTitle:e.target.value})} placeholder="e.g. 10% off today"/><label>Check-in coupon terms · up to 500 characters</label><textarea maxLength={500} value={perkValues.checkinTerms} onChange={e=>onPerkDraft({checkinTerms:e.target.value})}/>
+    <label>Coupon for everyone who checks in · title 3–80 characters</label><input required minLength={3} maxLength={80} value={perkValues.checkinTitle} onChange={e => onPerkDraft({checkinTitle:e.target.value})} placeholder="e.g. 10% off today"/><label>Check-in coupon terms · up to 500 characters</label><textarea maxLength={500} value={perkValues.checkinTerms} onChange={e=>onPerkDraft({checkinTerms:e.target.value})}/>
     <label>Partner shop</label><select required value={perkValues.businessId || businesses.find(shop => shop.status === 'active')?.id || ''} onChange={e => onPerkDraft({businessId:e.target.value})}><option value="">Choose an active shop</option>{businesses.filter(shop=>shop.status==='active').map(shop=><option key={shop.id} value={shop.id}>{shop.name} · {shop.address}</option>)}</select>
     <button className="primary full">SUBMIT QUEST FOR APPROVAL</button></form></>;
 }
