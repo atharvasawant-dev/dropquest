@@ -227,3 +227,11 @@ See README.md and `.env.example`. Demo mode requires no keys. No deployment was 
 - [x] Playwright with mocked Supabase Auth verified signup-to-profile, profile completion, invalid and valid password login, and the existing-account magic-link request at phone/desktop dimensions. No real email was sent.
 - [ ] Real Supabase password-provider settings, SMTP confirmation, redirect allowlist, and production-domain sign-in remain unverified.
 - [x] `npm run build` passes. No SQL or deployment was performed.
+
+## Simplified partner and player flow (requested 2026-12-29)
+- [x] Kept the supplied schema in `supabase/schema.sql` and did not run SQL.
+- [x] Removed quest approval actions and copy from the app. Quest creation now saves the required check-in and winner coupons sequentially; the success state says “Your quest is on the map” and offers a link to view it. A failed coupon save says the quest is not published and keeps a Retry coupons action in My quests.
+- [x] Changed My Shop tabs to New quest, My quests, and Redeem. My quests uses compact cards with date/time, status, offer titles, joined count, and winner selection when available.
+- [x] Added the five requested winner-choice options. Each prefills an editable rule; Write your own starts blank and its upload checkbox selects photo or custom behavior.
+- [x] Reduced the Nearby panel's empty vertical gap and made shop quest cards compact with wrapping text.
+- [x] `npm run build` passes. No SQL was run and no deployment was performed. A live staging create/retry flow was not exercised in this pass.

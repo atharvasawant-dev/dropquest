@@ -21,8 +21,8 @@ The interface uses a dark glass map shell, amber actions, and Pip's pixel-art gu
 - Players search or locate on a retro-styled map, open a quest, read the shop, task, times and winner coupon, then join for free.
 - Joined players check in at the quest location. Treasure quests validate a secret code on the server; photo quests accept uploads for host judging; custom quests let the shop choose from checked-in players.
 - Winners and eligible check-ins receive one-time coupons in My Coupons.
-- Partner staff can create treasure, photo, or custom quests with a free-text type label, redeem short-lived coupon codes and review results. Treasure winners are decided by the server; hosts select photo winners after the quest ends and custom winners from checked-in players.
-- Non-partner businesses can send a partner request. Scout HQ admins can review requests, manage shops and staff, approve quests, review reports, see billing activity and handle overdue creative winners.
+- Partner staff can create treasure, photo, or custom quests with a free-text type label. Saving both required coupons publishes the quest automatically. Shops can review quests, choose eligible winners, and redeem short-lived coupon codes. Treasure winners are decided by the server; hosts select photo winners after the quest ends and custom winners from checked-in players.
+- Non-partner businesses can send a partner request. Scout HQ admins can review partner requests, manage shops and staff, review reports, see billing activity and handle overdue creative winners.
 - Quest cards and the map include short Pip tips. Players can report a quest.
 
 The app does not seed sample quests or keep a local demo account. With no approved quests in the connected project, the map and quest list show their empty state.

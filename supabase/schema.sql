@@ -1409,3 +1409,30 @@ begin
  delete from public.coupon_live_codes l where l.coupon_id=r.id;
  return jsonb_build_object('player_name',r.player_name,'title',r.title,'terms',r.terms,'tier',r.tier,'business_name',r.business_name,'quest_title',r.quest_title);
 end $$;
+
+-- A partner quest goes live on the map as soon as it has both coupons. No admin approval step.
+create or replace function public.set_quest_perk(p_challenge_id uuid,p_business_id uuid,p_tier text,p_title text,p_terms text,p_max_claims int,p_valid_days int)
+returns uuid language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare uid uuid:=public.assert_eligible_user(); c public.challenges%rowtype; perk uuid;
+begin
+ select * into c from public.challenges x where x.id=p_challenge_id for update;
+ if not found then raise exception 'Quest not found'; end if;
+ if not exists(select 1 from public.admin_users a where a.user_id=uid)
+    and not (c.host_id=uid and exists(select 1 from public.business_members m where m.business_id=p_business_id and m.user_id=uid))
+ then raise exception 'Only the partner hosting this quest can add perks'; end if;
+ if c.status<>'pending' then raise exception 'Coupons cannot be changed after the quest is published'; end if;
+ if not exists(select 1 from public.businesses b where b.id=p_business_id and b.status='active') then raise exception 'Partner account is not active'; end if;
+ if p_tier='winner' and coalesce(p_max_claims,0) not between 1 and 100 then raise exception 'Choose between 1 and 100 winners'; end if;
+ insert into public.quest_perks(challenge_id,business_id,tier,title,terms,max_claims,valid_days)
+ values(p_challenge_id,p_business_id,p_tier,trim(p_title),coalesce(trim(p_terms),''),p_max_claims,coalesce(p_valid_days,7))
+ on conflict(challenge_id,tier) do update set business_id=excluded.business_id,title=excluded.title,terms=excluded.terms,max_claims=excluded.max_claims,valid_days=excluded.valid_days
+ returning id into perk;
+ if c.ends_at>now() and (select count(*) from public.quest_perks q where q.challenge_id=p_challenge_id)=2 then
+   update public.challenges set status='open' where id=p_challenge_id;
+   insert into public.in_app_alerts(user_id,challenge_id,kind)
+   select np.user_id,p_challenge_id,'nearby_quest' from public.notification_preferences np
+   where np.home_location is not null and np.user_id<>c.host_id and extensions.st_dwithin(np.home_location,c.public_location,np.radius_km*1000)
+   on conflict do nothing;
+ end if;
+ return perk;
+end $$;
